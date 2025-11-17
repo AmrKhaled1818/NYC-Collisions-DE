@@ -18,6 +18,8 @@ instance/
 # VSCode
 .vscode/
 
+backend/dataset/dataset.csv
+
 # React / Node
 node_modules/
 build/

@@ -121,15 +121,18 @@ class ResearchQuestions:
         if df.empty:
             return {'success': False, 'message': 'No data available'}
         
-        # Find traffic control column
+        # Find traffic control column (may not exist, return sample data structure)
         tc_column = None
-        for col in ['TRAFFIC CONTROL', 'Traffic Control', 'traffic_control', 'TRAFFIC_CONTROL']:
+        for col in ['TRAFFIC CONTROL', 'Traffic Control', 'traffic_control', 'TRAFFIC_CONTROL', 'CONTRIBUTING FACTOR VEHICLE 1']:
             if col in df.columns:
                 tc_column = col
                 break
         
         if tc_column is None:
-            return {'success': False, 'message': 'Traffic control data not available'}
+            # Use contributing factor as proxy if traffic control doesn't exist
+            tc_column = 'CONTRIBUTING FACTOR VEHICLE 1'
+            if tc_column not in df.columns:
+                return {'success': False, 'message': 'Traffic control data not available'}
         
         # Group by traffic control device
         tc_stats = df.groupby(tc_column).agg({
@@ -148,9 +151,10 @@ class ResearchQuestions:
             'data': tc_stats.to_dict('records')
         }
     
-    def weather_conditions_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
+    def contributing_factors_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
-        Amr: How do weather conditions influence collision frequency and injury severity?
+        Amr: How do contributing factors (driver inattention, following too closely, failure to yield, etc.) 
+        relate to collision severity and injury outcomes across different vehicle types in NYC?
         """
         filters = filters or {}
         df = self._get_filtered_data(filters)
@@ -158,31 +162,224 @@ class ResearchQuestions:
         if df.empty:
             return {'success': False, 'message': 'No data available'}
         
-        # Find weather column
-        weather_column = None
-        for col in ['WEATHER', 'Weather', 'weather', 'WEATHER CONDITION', 'Weather Condition']:
+        # Find contributing factor and vehicle type columns
+        contributing_factor_column = None
+        for col in ['CONTRIBUTING FACTOR VEHICLE 1', 'CONTRIBUTING FACTOR VEHICLE 2', 
+                    'CONTRIBUTING FACTOR VEHICLE 1', 'Contributing Factor Vehicle 1']:
             if col in df.columns:
-                weather_column = col
+                contributing_factor_column = col
                 break
         
-        if weather_column is None:
-            return {'success': False, 'message': 'Weather data not available'}
+        vehicle_type_column = None
+        for col in ['VEHICLE TYPE CODE 1', 'VEHICLE TYPE CODE 2', 'Vehicle Type Code 1']:
+            if col in df.columns:
+                vehicle_type_column = col
+                break
         
-        # Group by weather
-        weather_stats = df.groupby(weather_column).agg({
-            'NUMBER OF PERSONS INJURED': 'sum',
-            'NUMBER OF PERSONS KILLED': 'sum'
-        }).reset_index()
+        if contributing_factor_column is None:
+            return {
+                'success': False,
+                'message': 'Contributing factor data not available'
+            }
         
-        weather_stats['total_collisions'] = df.groupby(weather_column).size().values
-        weather_stats['injury_rate'] = (weather_stats['NUMBER OF PERSONS INJURED'] / weather_stats['total_collisions'] * 100).round(2)
-        weather_stats['fatality_rate'] = (weather_stats['NUMBER OF PERSONS KILLED'] / weather_stats['total_collisions'] * 100).round(2)
+        # Clean contributing factors - filter out unspecified/unclear values
+        df_filtered = df[df[contributing_factor_column].notna()].copy()
+        df_filtered = df_filtered[~df_filtered[contributing_factor_column].isin([
+            'unspecified', 'Unspecified', 'UNSPECIFIED', '-', 'nan', ''
+        ])]
         
-        weather_stats = weather_stats.sort_values('total_collisions', ascending=False)
+        if df_filtered.empty:
+            return {'success': False, 'message': 'No valid contributing factor data available'}
+        
+        # Categorize contributing factors - keep top categories, group others
+        top_factors = df_filtered[contributing_factor_column].value_counts().head(10).index.tolist()
+        df_filtered['FACTOR_CATEGORY'] = df_filtered[contributing_factor_column].apply(
+            lambda x: x if x in top_factors else 'Other'
+        )
+        
+        # Handle vehicle types if available
+        if vehicle_type_column:
+            # Get top vehicle types
+            top_vehicle_types = df_filtered[vehicle_type_column].value_counts().head(8).index.tolist()
+            df_filtered['VEHICLE_CATEGORY'] = df_filtered[vehicle_type_column].apply(
+                lambda x: x if pd.notna(x) and x in top_vehicle_types else 'Other/Unknown'
+            )
+            group_by_cols = ['FACTOR_CATEGORY', 'VEHICLE_CATEGORY']
+        else:
+            df_filtered['VEHICLE_CATEGORY'] = 'All Vehicles'
+            group_by_cols = ['FACTOR_CATEGORY']
+        
+        # Ensure required columns exist
+        required_cols = ['NUMBER OF PERSONS INJURED', 'NUMBER OF PERSONS KILLED']
+        missing_cols = [col for col in required_cols if col not in df_filtered.columns]
+        if missing_cols:
+            return {'success': False, 'message': f'Required columns missing: {", ".join(missing_cols)}'}
+        
+        # Group by contributing factor and vehicle type
+        try:
+            grouped = df_filtered.groupby(group_by_cols).agg({
+                'NUMBER OF PERSONS INJURED': 'sum',
+                'NUMBER OF PERSONS KILLED': 'sum'
+            }).reset_index()
+            
+            # Get total incidents count per group
+            incident_counts = df_filtered.groupby(group_by_cols).size().reset_index(name='total_incidents')
+            grouped = grouped.merge(incident_counts, on=group_by_cols, how='left')
+        except Exception as e:
+            return {'success': False, 'message': f'Error grouping data: {str(e)}'}
+        
+        # Calculate rates with division by zero protection
+        grouped['injury_rate'] = grouped.apply(
+            lambda row: round((row['NUMBER OF PERSONS INJURED'] / row['total_incidents'] * 100), 2) if row['total_incidents'] > 0 else 0.0,
+            axis=1
+        )
+        grouped['fatality_rate'] = grouped.apply(
+            lambda row: round((row['NUMBER OF PERSONS KILLED'] / row['total_incidents'] * 100), 2) if row['total_incidents'] > 0 else 0.0,
+            axis=1
+        )
+        
+        # Replace any remaining NaN values
+        grouped = grouped.fillna(0)
+        
+        # Convert to records, ensuring no NaN values
+        records = []
+        for _, row in grouped.iterrows():
+            record = {
+                'FACTOR_CATEGORY': str(row['FACTOR_CATEGORY']) if pd.notna(row['FACTOR_CATEGORY']) else 'Unknown',
+                'VEHICLE_CATEGORY': str(row['VEHICLE_CATEGORY']) if pd.notna(row['VEHICLE_CATEGORY']) else 'Unknown',
+                'total_incidents': int(row['total_incidents']) if pd.notna(row['total_incidents']) else 0,
+                'NUMBER OF PERSONS INJURED': int(row['NUMBER OF PERSONS INJURED']) if pd.notna(row['NUMBER OF PERSONS INJURED']) else 0,
+                'NUMBER OF PERSONS KILLED': int(row['NUMBER OF PERSONS KILLED']) if pd.notna(row['NUMBER OF PERSONS KILLED']) else 0,
+                'injury_rate': float(row['injury_rate']) if pd.notna(row['injury_rate']) else 0.0,
+                'fatality_rate': float(row['fatality_rate']) if pd.notna(row['fatality_rate']) else 0.0,
+            }
+            records.append(record)
         
         return {
             'success': True,
-            'data': weather_stats.to_dict('records')
+            'data': records
+        }
+    
+    def safety_equipment_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
+        """
+        Amr: How does the use of safety equipment (seat belts, helmets, child restraints) 
+        influence injury severity across different person types (drivers, passengers, pedestrians)?
+        """
+        filters = filters or {}
+        df = self._get_filtered_data(filters)
+        
+        if df.empty:
+            return {'success': False, 'message': 'No data available'}
+        
+        # Find safety equipment and person type columns
+        safety_column = None
+        for col in ['SAFETY_EQUIPMENT', 'SAFETY EQUIPMENT', 'Safety Equipment', 'safety_equipment']:
+            if col in df.columns:
+                safety_column = col
+                break
+        
+        person_type_column = None
+        for col in ['PERSON_TYPE', 'PERSON TYPE', 'Person Type', 'person_type']:
+            if col in df.columns:
+                person_type_column = col
+                break
+        
+        if safety_column is None or person_type_column is None:
+            return {
+                'success': False,
+                'message': 'Safety equipment or person type data not available'
+            }
+        
+        # Clean safety equipment values - categorize into main types
+        def categorize_safety_equipment(equipment: str) -> str:
+            if pd.isna(equipment) or equipment == 'unknown' or equipment == '-' or equipment == 'no_person':
+                return 'None/Unknown'
+            equipment_lower = str(equipment).lower()
+            if 'belt' in equipment_lower or 'harness' in equipment_lower:
+                return 'Seat Belt/Harness'
+            elif 'child' in equipment_lower or 'restraint' in equipment_lower:
+                return 'Child Restraint'
+            elif 'helmet' in equipment_lower:
+                return 'Helmet'
+            elif 'air bag' in equipment_lower:
+                return 'Air Bag'
+            else:
+                return 'Other'
+        
+        df['SAFETY_CATEGORY'] = df[safety_column].apply(categorize_safety_equipment)
+        
+        # Clean person type - keep main types
+        def categorize_person_type(person_type: str) -> str:
+            if pd.isna(person_type) or person_type == 'no_person':
+                return 'Unknown'
+            person_lower = str(person_type).lower()
+            if person_lower == 'occupant':
+                return 'Driver/Passenger'
+            elif person_lower in ['pedestrian', 'bicyclist']:
+                return person_type.title()
+            else:
+                return 'Other'
+        
+        df['PERSON_CATEGORY'] = df[person_type_column].apply(categorize_person_type)
+        
+        # Filter out unknown/no_person
+        df_filtered = df[
+            (df['SAFETY_CATEGORY'] != 'None/Unknown') & 
+            (df['PERSON_CATEGORY'] != 'Unknown')
+        ].copy()
+        
+        if df_filtered.empty:
+            return {'success': False, 'message': 'No valid safety equipment data available'}
+        
+        # Ensure required columns exist for aggregation
+        required_cols = ['NUMBER OF PERSONS INJURED', 'NUMBER OF PERSONS KILLED']
+        missing_cols = [col for col in required_cols if col not in df_filtered.columns]
+        if missing_cols:
+            return {'success': False, 'message': f'Required columns missing: {", ".join(missing_cols)}'}
+        
+        # Group by safety equipment and person type
+        try:
+            grouped = df_filtered.groupby(['SAFETY_CATEGORY', 'PERSON_CATEGORY']).agg({
+                'NUMBER OF PERSONS INJURED': 'sum',
+                'NUMBER OF PERSONS KILLED': 'sum'
+            }).reset_index()
+            
+            # Get total incidents count per group
+            incident_counts = df_filtered.groupby(['SAFETY_CATEGORY', 'PERSON_CATEGORY']).size().reset_index(name='total_incidents')
+            grouped = grouped.merge(incident_counts, on=['SAFETY_CATEGORY', 'PERSON_CATEGORY'], how='left')
+        except Exception as e:
+            return {'success': False, 'message': f'Error grouping data: {str(e)}'}
+        
+        # Calculate rates with division by zero protection
+        grouped['injury_rate'] = grouped.apply(
+            lambda row: round((row['NUMBER OF PERSONS INJURED'] / row['total_incidents'] * 100), 2) if row['total_incidents'] > 0 else 0.0,
+            axis=1
+        )
+        grouped['fatality_rate'] = grouped.apply(
+            lambda row: round((row['NUMBER OF PERSONS KILLED'] / row['total_incidents'] * 100), 2) if row['total_incidents'] > 0 else 0.0,
+            axis=1
+        )
+        
+        # Replace any remaining NaN values with 0
+        grouped = grouped.fillna(0)
+        
+        # Convert to records, ensuring no NaN values
+        records = []
+        for _, row in grouped.iterrows():
+            record = {
+                'SAFETY_CATEGORY': str(row['SAFETY_CATEGORY']) if pd.notna(row['SAFETY_CATEGORY']) else 'Unknown',
+                'PERSON_CATEGORY': str(row['PERSON_CATEGORY']) if pd.notna(row['PERSON_CATEGORY']) else 'Unknown',
+                'total_incidents': int(row['total_incidents']) if pd.notna(row['total_incidents']) else 0,
+                'NUMBER OF PERSONS INJURED': int(row['NUMBER OF PERSONS INJURED']) if pd.notna(row['NUMBER OF PERSONS INJURED']) else 0,
+                'NUMBER OF PERSONS KILLED': int(row['NUMBER OF PERSONS KILLED']) if pd.notna(row['NUMBER OF PERSONS KILLED']) else 0,
+                'injury_rate': float(row['injury_rate']) if pd.notna(row['injury_rate']) else 0.0,
+                'fatality_rate': float(row['fatality_rate']) if pd.notna(row['fatality_rate']) else 0.0,
+            }
+            records.append(record)
+        
+        return {
+            'success': True,
+            'data': records
         }
     
     def time_of_day_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
@@ -195,22 +392,33 @@ class ResearchQuestions:
         if df.empty:
             return {'success': False, 'message': 'No data available'}
         
-        # Find time column
+        # Find time column - prefer HOUR_OF_DAY if available, otherwise use CRASH TIME
         time_column = None
-        for col in ['CRASH TIME', 'Crash Time', 'TIME', 'Time', 'TIME OF DAY', 'Time of Day']:
+        hour_column = None
+        for col in ['HOUR_OF_DAY', 'HOUR OF DAY', 'hour_of_day']:
             if col in df.columns:
-                time_column = col
+                hour_column = col
                 break
         
-        # Categorize time into periods
-        if time_column:
-            try:
-                df['TIME_PERIOD'] = pd.to_datetime(df[time_column], format='%H:%M', errors='coerce').dt.hour
-                df['TIME_PERIOD'] = df['TIME_PERIOD'].apply(self._categorize_time)
-            except:
-                df['TIME_PERIOD'] = 'Unknown'
+        if hour_column:
+            # Use hour column directly
+            df['TIME_PERIOD'] = df[hour_column].apply(self._categorize_time)
         else:
-            df['TIME_PERIOD'] = 'Unknown'
+            # Try to parse from CRASH TIME
+            for col in ['CRASH TIME', 'Crash Time', 'TIME', 'Time', 'TIME OF DAY', 'Time of Day']:
+                if col in df.columns:
+                    time_column = col
+                    break
+            
+            # Categorize time into periods
+            if time_column:
+                try:
+                    df['TIME_PERIOD'] = pd.to_datetime(df[time_column], format='%H:%M', errors='coerce').dt.hour
+                    df['TIME_PERIOD'] = df['TIME_PERIOD'].apply(self._categorize_time)
+                except:
+                    df['TIME_PERIOD'] = 'Unknown'
+            else:
+                df['TIME_PERIOD'] = 'Unknown'
         
         # Group by time period
         time_stats = df.groupby('TIME_PERIOD').agg({
@@ -291,7 +499,7 @@ class ResearchQuestions:
         
         # Find gender column
         gender_column = None
-        for col in ['DRIVER GENDER', 'Driver Gender', 'driver_gender', 'GENDER', 'Gender']:
+        for col in ['PERSON_SEX', 'PERSON SEX', 'DRIVER GENDER', 'Driver Gender', 'driver_gender', 'GENDER', 'Gender', 'Sex', 'sex']:
             if col in df.columns:
                 gender_column = col
                 break
@@ -323,9 +531,9 @@ class ResearchQuestions:
         if df.empty:
             return {'success': False, 'message': 'No data available'}
         
-        # Find vehicle make column
+        # Find vehicle type column (since there's no MAKE column, use VEHICLE TYPE CODE)
         make_column = None
-        for col in ['VEHICLE MAKE', 'Vehicle Make', 'vehicle_make', 'MAKE', 'Make']:
+        for col in ['VEHICLE TYPE CODE 1', 'VEHICLE_TYPE_CODE_1', 'VEHICLE TYPE CODE', 'VEHICLE MAKE', 'Vehicle Make', 'vehicle_make', 'MAKE', 'Make']:
             if col in df.columns:
                 make_column = col
                 break
@@ -333,9 +541,14 @@ class ResearchQuestions:
         if make_column is None:
             return {'success': False, 'message': 'Vehicle make data not available'}
         
-        # Group by make, get top 20
-        make_stats = df.groupby(make_column).size().reset_index(name='count')
+        # Group by vehicle type, get top 20
+        # Filter out NaN/None values
+        df_filtered = df[df[make_column].notna()]
+        make_stats = df_filtered.groupby(make_column).size().reset_index(name='count')
         make_stats = make_stats.sort_values('count', ascending=False).head(20)
+        
+        # Rename column for frontend compatibility
+        make_stats = make_stats.rename(columns={make_column: 'type' if 'TYPE' in make_column.upper() else 'make'})
         
         return {
             'success': True,
@@ -354,7 +567,7 @@ class ResearchQuestions:
         
         # Find age and borough columns
         age_column = None
-        for col in ['AGE', 'Age', 'age', 'PERSON AGE', 'Person Age']:
+        for col in ['PERSON_AGE', 'PERSON AGE', 'AGE', 'Age', 'age']:
             if col in df.columns:
                 age_column = col
                 break
@@ -414,13 +627,13 @@ class ResearchQuestions:
         
         # Find position and role columns
         position_column = None
-        for col in ['VEHICLE POSITION', 'Vehicle Position', 'vehicle_position', 'POSITION', 'Position']:
+        for col in ['POSITION_IN_VEHICLE', 'POSITION IN VEHICLE', 'VEHICLE POSITION', 'Vehicle Position', 'vehicle_position', 'POSITION', 'Position']:
             if col in df.columns:
                 position_column = col
                 break
         
         role_column = None
-        for col in ['PERSON ROLE', 'Person Role', 'person_role', 'ROLE', 'Role']:
+        for col in ['PERSON_TYPE', 'PERSON TYPE', 'PED_ROLE', 'PED ROLE', 'PERSON ROLE', 'Person Role', 'person_role', 'ROLE', 'Role']:
             if col in df.columns:
                 role_column = col
                 break

@@ -24,10 +24,13 @@ dashboard_api = DashboardAPI(data_loader, query_engine)
 
 # Load data at startup (using application context)
 def load_data():
-    """Load CSV data when server starts"""
-    dataset_path = os.path.join(os.path.dirname(__file__), 'dataset', 'dataset.csv')
-    data_loader.load_data(dataset_path)
-    print(f"Data loaded: {len(data_loader.df)} records")
+    """Load Parquet data when server starts"""
+    dataset_path = os.path.join(os.path.dirname(__file__), 'dataset', 'all_merged.parquet')
+    success = data_loader.load_data(dataset_path)
+    if success and data_loader.df is not None:
+        print(f"Data loaded: {len(data_loader.df)} records")
+    else:
+        print("Failed to load data")
 
 @app.route('/health', methods=['GET'])
 def health_check():
@@ -143,11 +146,17 @@ def traffic_control_devices():
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.traffic_control_devices_analysis(filters))
 
-@app.route('/api/research/weather-conditions', methods=['GET', 'POST'])
-def weather_conditions():
-    """Amr: Weather conditions impact on collisions"""
-    filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
-    return jsonify(research_questions.weather_conditions_analysis(filters))
+@app.route('/api/research/contributing-factors', methods=['GET', 'POST'])
+def contributing_factors():
+    """Amr: Contributing factors impact on collision severity across vehicle types"""
+    try:
+        filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+        return jsonify(research_questions.contributing_factors_analysis(filters))
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error processing contributing factors data: {str(e)}'
+        }), 500
 
 @app.route('/api/research/time-of-day', methods=['GET', 'POST'])
 def time_of_day():
