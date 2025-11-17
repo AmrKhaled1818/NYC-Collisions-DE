@@ -208,8 +208,8 @@ export default function DashboardCarousel({ category, filters, refreshKey = 0 }:
             ),
           },
           {
-            title: 'Vehicle Positions & Person Roles',
-            description: 'Eyad Ibrahim: What vehicle positions and person roles are most associated with severe or fatal injuries?',
+            title: 'Vehicle Positions',
+            description: 'Eyad Ibrahim: What vehicle positions are most associated with severe or fatal injuries?',
             chart: loading['vehicle-positions-roles'] ? (
               <div className="flex items-center justify-center h-[300px] text-neutral-400">Loading...</div>
             ) : error['vehicle-positions-roles'] ? (

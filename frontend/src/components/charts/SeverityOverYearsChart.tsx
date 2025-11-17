@@ -52,17 +52,17 @@ export default function SeverityOverYearsChart({ data }: SeverityOverYearsChartP
         <Line
           type="monotone"
           dataKey="injured"
-          stroke="#f59e0b"
+          stroke="rgb(15, 149, 215)"
           strokeWidth={2}
-          dot={{ fill: '#f59e0b', r: 3 }}
+          dot={{ fill: 'rgb(34, 13, 227)', r: 3 }}
           name="Injured"
         />
         <Line
           type="monotone"
           dataKey="killed"
-          stroke="#ef4444"
+          stroke="rgb(103, 101, 236)"
           strokeWidth={2}
-          dot={{ fill: '#ef4444', r: 3 }}
+          dot={{ fill: 'rgb(76, 20, 197)', r: 3 }}
           name="Killed"
         />
       </LineChart>

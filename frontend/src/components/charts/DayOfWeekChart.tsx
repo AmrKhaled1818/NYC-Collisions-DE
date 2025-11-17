@@ -54,9 +54,9 @@ export default function DayOfWeekChart({ data }: DayOfWeekChartProps) {
           wrapperStyle={{ paddingTop: '20px', color: '#ffffff' }} 
           iconType="square"
         />
-        <Bar dataKey="collisions" fill="#f59e0b" radius={[8, 8, 0, 0]} name="Total Collisions" />
-        <Bar dataKey="injured" fill="#f97316" radius={[8, 8, 0, 0]} name="Total Injured" />
-        <Bar dataKey="killed" fill="#ef4444" radius={[8, 8, 0, 0]} name="Total Killed" />
+        <Bar dataKey="collisions" fill="rgb(13, 123, 227)" radius={[8, 8, 0, 0]} name="Total Collisions" />
+        <Bar dataKey="injured" fill="rgb(20, 8, 235)" radius={[8, 8, 0, 0]} name="Total Injured" />
+        <Bar dataKey="killed" fill="rgb(24, 8, 125)" radius={[8, 8, 0, 0]} name="Total Killed" />
       </BarChart>
     </ResponsiveContainer>
   );

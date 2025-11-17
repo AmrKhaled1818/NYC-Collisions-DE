@@ -210,7 +210,7 @@ export default function BoroughLocationsChart({ data }: BoroughLocationsChartPro
         <div className="flex items-center gap-2">
           <span className="text-xs text-neutral-400">Lower</span>
           <div className="flex gap-1">
-            {['#525252', '#fcd34d', '#fdba74', '#fb923c', '#f97316', '#ef4444'].map((color, i) => (
+            {['rgb(30, 178, 224)',  'rgb(30, 117, 224)',  'rgb(30, 95, 224)',  'rgb(30, 62, 224)',  'rgb(36, 30, 224)',  'rgb(12, 23, 170)'].map((color, i) => (
               <div key={i} className="w-5 h-3 rounded" style={{ backgroundColor: color }} />
             ))}
           </div>

@@ -15,7 +15,8 @@ interface ContributingFactorsSeverityChartProps {
 }
 
 // Gradient from red to yellow through orange
-const colors = ['#ef4444', '#f97316', '#fb923c', '#fdba74', '#fcd34d', '#fbbf24', '#f59e0b'];
+const colors = ['rgb(30, 178, 224)',  'rgb(30, 117, 224)',  'rgb(30, 95, 224)',  'rgb(30, 62, 224)',  'rgb(36, 30, 224)',  'rgb(12, 23, 170)'];
+
 
 export default function ContributingFactorsSeverityChart({ data }: ContributingFactorsSeverityChartProps) {
   if (!data || data.length === 0) {

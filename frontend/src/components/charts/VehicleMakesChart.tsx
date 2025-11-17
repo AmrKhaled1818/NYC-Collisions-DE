@@ -10,7 +10,7 @@ interface VehicleMakesChartProps {
 }
 
 // Gradient from red to yellow through orange
-const colors = ['#ef4444', '#f97316', '#fb923c', '#fdba74', '#fcd34d', '#fbbf24', '#f59e0b'];
+const colors = ['rgb(30, 178, 224)'];
 
 export default function VehicleMakesChart({ data }: VehicleMakesChartProps) {
   // Find the make column name

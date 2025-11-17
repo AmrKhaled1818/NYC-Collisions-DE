@@ -84,13 +84,15 @@ export default function InjurySeverityByAgeChart({ data }: InjurySeverityByAgeCh
   const getColor = (value: number, max: number): string => {
     if (max === 0) return '#404040';
     const ratio = value / max;
-    if (ratio >= 0.8) return '#ef4444'; // Red
-    if (ratio >= 0.6) return '#f97316'; // Orange-red
-    if (ratio >= 0.4) return '#fb923c'; // Orange
-    if (ratio >= 0.2) return '#fdba74'; // Light orange
-    if (ratio > 0) return '#fcd34d'; // Yellow-orange
+  
+    if (ratio >= 0.8) return '#0a1d6c'; // Dark navy blue
+    if (ratio >= 0.6) return '#143d9c'; // Deep blue
+    if (ratio >= 0.4) return '#1d4ed8'; // Medium blue
+    if (ratio >= 0.2) return '#60a5fa'; // Light sky blue
+    if (ratio > 0) return '#93c5fd';    // Very light blue
     return '#525252'; // Dark gray for zero
   };
+  
 
   const cellWidth = 80;
   const cellHeight = 35;
@@ -163,7 +165,7 @@ export default function InjurySeverityByAgeChart({ data }: InjurySeverityByAgeCh
                   width={cellWidth - 2}
                   height={cellHeight - 2}
                   fill={color}
-                  stroke="rgba(255,255,255,0.1)"
+                  stroke="rgba(104, 192, 255, 0.1)"
                   strokeWidth="1"
                   className="cursor-pointer hover:opacity-80 transition-opacity"
                   data-borough={borough}
@@ -205,7 +207,7 @@ export default function InjurySeverityByAgeChart({ data }: InjurySeverityByAgeCh
       <div className="flex justify-center items-center gap-4 mt-2">
         <span className="text-xs text-neutral-400">Lower</span>
         <div className="flex gap-1">
-          {['#525252', '#fcd34d', '#fdba74', '#fb923c', '#f97316', '#ef4444'].map((color, i) => (
+          {['#525252', '#93c5fd', '#60a5fa', '#1d4ed8', '#143d9c', '#0a1d6c'].map((color, i) => (
             <div key={i} className="w-6 h-3 rounded" style={{ backgroundColor: color }} />
           ))}
         </div>

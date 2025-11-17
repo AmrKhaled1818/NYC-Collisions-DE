@@ -190,7 +190,7 @@ def injury_severity_by_age():
 
 @app.route('/api/research/vehicle-positions-roles', methods=['GET', 'POST'])
 def vehicle_positions_roles():
-    """Eyad Ibrahim: Vehicle positions and person roles associated with severe injuries"""
+    """Eyad Ibrahim: Vehicle positions associated with severe or fatal injuries"""
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.vehicle_positions_roles_analysis(filters))
 
@@ -227,5 +227,5 @@ def get_filter_options():
 if __name__ == '__main__':
     # Load data before starting server
     load_data()
-    app.run(debug=True, port=5000)
+    app.run(debug=True, port=5002)
 

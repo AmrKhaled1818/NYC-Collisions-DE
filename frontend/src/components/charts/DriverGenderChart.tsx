@@ -13,7 +13,7 @@ interface DriverGenderChartProps {
 }
 
 // Gradient from red to yellow
-const colors = ['#ef4444', '#f59e0b'];
+const colors = ['rgb(30, 178, 224)', 'rgb(30, 98, 224)', 'rgb(30, 59, 224)', 'rgb(10, 15, 180)'];
 
 export default function DriverGenderChart({ data }: DriverGenderChartProps) {
   // Find the gender column name

@@ -617,7 +617,7 @@ class ResearchQuestions:
     
     def vehicle_positions_roles_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
-        Eyad Ibrahim: What vehicle positions and person roles are most associated with severe injuries?
+        Eyad Ibrahim: What vehicle positions are most associated with severe or fatal injuries?
         """
         filters = filters or {}
         df = self._get_filtered_data(filters)
@@ -625,46 +625,71 @@ class ResearchQuestions:
         if df.empty:
             return {'success': False, 'message': 'No data available'}
         
-        # Find position and role columns
+        # Find position column
         position_column = None
-        for col in ['POSITION_IN_VEHICLE', 'POSITION IN VEHICLE', 'VEHICLE POSITION', 'Vehicle Position', 'vehicle_position', 'POSITION', 'Position']:
+        for col in ['POSITION_IN_VEHICLE', 'POSITION IN VEHICLE', 'VEHICLE POSITION', 'Vehicle Position', 'vehicle_position', 'POSITION', 'Position', 'VEHICLE POSITION CODE 1', 'VEHICLE POSITION CODE 2']:
             if col in df.columns:
                 position_column = col
                 break
         
-        role_column = None
-        for col in ['PERSON_TYPE', 'PERSON TYPE', 'PED_ROLE', 'PED ROLE', 'PERSON ROLE', 'Person Role', 'person_role', 'ROLE', 'Role']:
-            if col in df.columns:
-                role_column = col
-                break
+        if position_column is None:
+            return {'success': False, 'message': 'Vehicle position data not available'}
         
-        results = {}
+        # Convert categorical to string if needed to avoid issues
+        if pd.api.types.is_categorical_dtype(df[position_column]):
+            df[position_column] = df[position_column].astype(str)
         
-        if position_column:
-            position_stats = df.groupby(position_column).agg({
-                'NUMBER OF PERSONS INJURED': 'sum',
-                'NUMBER OF PERSONS KILLED': 'sum'
-            }).reset_index()
-            position_stats['total_collisions'] = df.groupby(position_column).size().values
-            position_stats['severity_rate'] = (position_stats['NUMBER OF PERSONS KILLED'] / position_stats['total_collisions'] * 100).round(2)
-            position_stats = position_stats.sort_values('severity_rate', ascending=False)
-            results['vehicle_positions'] = position_stats.to_dict('records')
+        # Filter out NaN/None/Unknown values
+        df_filtered = df[df[position_column].notna()].copy()
+        df_filtered = df_filtered[~df_filtered[position_column].isin(['Unknown', 'UNKNOWN', 'unknown', '-', 'nan', '', 'None', 'NONE'])]
         
-        if role_column:
-            role_stats = df.groupby(role_column).agg({
-                'NUMBER OF PERSONS INJURED': 'sum',
-                'NUMBER OF PERSONS KILLED': 'sum'
-            }).reset_index()
-            role_stats['total_collisions'] = df.groupby(role_column).size().values
-            role_stats['severity_rate'] = (role_stats['NUMBER OF PERSONS KILLED'] / role_stats['total_collisions'] * 100).round(2)
-            role_stats = role_stats.sort_values('severity_rate', ascending=False)
-            results['person_roles'] = role_stats.to_dict('records')
+        if df_filtered.empty:
+            return {'success': False, 'message': 'No valid vehicle position data available'}
         
-        if not results:
-            return {'success': False, 'message': 'Position or role data not available'}
+        # Group by vehicle position
+        position_stats = df_filtered.groupby(position_column).agg({
+            'NUMBER OF PERSONS INJURED': 'sum',
+            'NUMBER OF PERSONS KILLED': 'sum'
+        }).reset_index()
+        
+        position_stats['total_collisions'] = df_filtered.groupby(position_column).size().values
+        
+        # Calculate rates with division by zero protection
+        position_stats['severity_rate'] = position_stats.apply(
+            lambda row: round((row['NUMBER OF PERSONS KILLED'] / row['total_collisions'] * 100), 2) if row['total_collisions'] > 0 else 0.0,
+            axis=1
+        )
+        position_stats['injury_rate'] = position_stats.apply(
+            lambda row: round(((row['NUMBER OF PERSONS INJURED'] + row['NUMBER OF PERSONS KILLED']) / row['total_collisions'] * 100), 2) if row['total_collisions'] > 0 else 0.0,
+            axis=1
+        )
+        
+        # Replace any NaN values with 0 (convert to regular columns first if categorical)
+        for col in position_stats.columns:
+            if pd.api.types.is_categorical_dtype(position_stats[col]):
+                position_stats[col] = position_stats[col].astype(str)
+        position_stats = position_stats.fillna(0)
+        
+        position_stats = position_stats.sort_values('severity_rate', ascending=False)
+        
+        # Rename position column for consistency
+        position_stats = position_stats.rename(columns={position_column: 'position'})
+        
+        # Convert to records, ensuring no NaN values
+        records = []
+        for _, row in position_stats.iterrows():
+            record = {
+                'position': str(row['position']) if pd.notna(row['position']) else 'Unknown',
+                'total_collisions': int(row['total_collisions']) if pd.notna(row['total_collisions']) else 0,
+                'NUMBER OF PERSONS INJURED': int(row['NUMBER OF PERSONS INJURED']) if pd.notna(row['NUMBER OF PERSONS INJURED']) else 0,
+                'NUMBER OF PERSONS KILLED': int(row['NUMBER OF PERSONS KILLED']) if pd.notna(row['NUMBER OF PERSONS KILLED']) else 0,
+                'severity_rate': float(row['severity_rate']) if pd.notna(row['severity_rate']) else 0.0,
+                'injury_rate': float(row['injury_rate']) if pd.notna(row['injury_rate']) else 0.0,
+            }
+            records.append(record)
         
         return {
             'success': True,
-            **results
+            'vehicle_positions': records
         }
 

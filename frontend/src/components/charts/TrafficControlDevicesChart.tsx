@@ -14,7 +14,7 @@ interface TrafficControlDevicesChartProps {
 }
 
 // Gradient from red to yellow through orange
-const colors = ['#ef4444', '#f97316', '#fb923c', '#fdba74', '#fcd34d', '#fbbf24'];
+const colors = [ 'rgb(25, 155, 225)'];
 
 export default function TrafficControlDevicesChart({ data }: TrafficControlDevicesChartProps) {
   // Find the device column name
