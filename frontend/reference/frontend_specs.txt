@@ -1,0 +1,2122 @@
+🏗️ NYC Traffic Collision Analytics Dashboard - Complete Component Architecture
+
+
+📋 Table of Contents
+Overall Application Structure
+Navbar Component
+Filter Breadcrumb Bar
+Main Content Area
+3D Carousel System
+Page Layout Component
+Chart Card Component
+Chart Components
+
+
+---
+
+
+
+Overall Application Structure
+
+
+Component Hierarchy
+```
+App.tsx
+├── Navbar
+├── FilterBreadcrumb
+└── Main Container
+    └── DashboardCarousel
+        └── Carousel3D
+            └── PageLayout (multiple pages)
+                └── ChartCard (4 per page)
+                    └── Individual Chart Components
+```
+
+
+
+Root Container (`/App.tsx`)
+```tsx
+Structure:
+
+Full viewport div with min-h-screen
+Background gradient from top to bottom
+Contains 3 main sections (navbar, filters, main)
+
+
+Colors:
+
+Background: gradient from neutral-950 (#0a0a0a) → neutral-900 (#171717) → neutral-950 (#0a0a0a)
+Direction: top-right to bottom-left (bg-gradient-to-br)
+
+
+Layout:
+
+Width: 100% viewport
+Min height: 100vh
+No padding on root (children handle their own spacing)
+```
+
+
+---
+
+
+
+Navbar Component
+
+
+Structure (`/components/Navbar.tsx`)
+```
+<nav> - Sticky container
+  └── <div> - Container with max-width
+      └── <div> - Flex row (space-between)
+          ├── Left Section
+          │   ├── Logo/Icon container (glassmorphic card)
+          │   │   └── Car icon
+          │   └── Text group
+          │       ├── Main title (h1)
+          │       └── Subtitle (p)
+          │
+          ├── Center/Right Section
+          │   └── <div> - Category buttons container
+          │       ├── Button 1: People's Dataset
+          │       ├── Button 2: Vehicle Dataset
+          │       ├── Button 3: Merged Dataset
+          │       └── Button 4: Research Questions
+          │
+          └── Right Section
+              ├── Vertical divider (decorative line)
+              └── Generate Report Button
+```
+
+
+
+Detailed Styling
+
+
+Nav Container:
+```css
+Position: sticky, top: 0, z-index: 50
+Background: backdrop-blur-xl + bg-black/40 (rgba(0,0,0,0.4))
+Border: border-b border-white/10 (rgba(255,255,255,0.1))
+Height: 80px (h-20)
+```
+
+
+
+Inner Container:
+```css
+Max-width: container (responsive breakpoints)
+Padding: px-6 (24px horizontal)
+Display: flex
+Justify: space-between
+Align: center
+```
+
+
+
+Logo Section:
+```css
+Logo Container:
+
+Size: 40x40px (w-10 h-10)
+Border-radius: rounded-lg (8px)
+Background: gradient from white/20 to white/5
+  Linear gradient: rgba(255,255,255,0.2) → rgba(255,255,255,0.05)
+Border: border-white/20 (rgba(255,255,255,0.2))
+Backdrop-blur: yes (backdrop-blur-md)
+Display: flex, center items
+Icon color: white (#ffffff)
+Icon size: 20x20px (w-5 h-5)
+
+
+Text Container:
+
+Gap: 12px (gap-3)
+Title:
+Color: white (#ffffff)
+Font: inherits from globals.css h1 settings
+Letter-spacing: tracking-tight
+Subtitle:
+Font-size: text-xs (12px)
+Color: neutral-400 (#a3a3a3)
+```
+
+
+Category Buttons:
+```css
+Container:
+
+Display: flex
+Gap: 8px (gap-2)
+
+
+Each Button:
+
+Display: flex
+Align: center
+Gap: 8px (gap-2)
+Padding: px-4 py-2.5 (16px horizontal, 10px vertical)
+Border-radius: rounded-lg (8px)
+Transition: all 300ms
+
+
+Inactive State:
+
+Background: bg-white/5 (rgba(255,255,255,0.05))
+Backdrop-blur: yes
+Border: border-white/10 (rgba(255,255,255,0.1))
+Text color: neutral-400 (#a3a3a3)
+Icon size: w-4 h-4 (16x16px)
+
+
+Active State:
+
+Background: bg-white/20 (rgba(255,255,255,0.2))
+Border: border-white/30 (rgba(255,255,255,0.3))
+Text color: white (#ffffff)
+Shadow: shadow-lg + shadow-white/10
+
+
+Hover State (inactive only):
+
+Background: bg-white/10 (rgba(255,255,255,0.1))
+Border: border-white/20 (rgba(255,255,255,0.2))
+Text color: white (#ffffff)
+```
+
+
+Vertical Divider:
+```css
+Height: 32px (h-8)
+Width: 1px (w-px)
+Background: white/20 (rgba(255,255,255,0.2))
+```
+
+
+
+Generate Report Button:
+```css
+Default State:
+
+Display: flex, align center
+Gap: 8px (gap-2)
+Padding: px-5 py-2.5 (20px horizontal, 10px vertical)
+Border-radius: rounded-lg (8px)
+Background: gradient from white/20 to white/10
+  Linear: rgba(255,255,255,0.2) → rgba(255,255,255,0.1)
+Border: border-white/30 (rgba(255,255,255,0.3))
+Text: white (#ffffff)
+Backdrop-blur: yes
+Transition: all 300ms
+
+
+Hover State:
+
+Background gradient: from white/30 to white/20
+Shadow: shadow-lg + shadow-white/20
+```
+
+
+---
+
+
+
+Filter Breadcrumb Bar
+
+
+Structure (`/components/FilterBreadcrumb.tsx`)
+```
+<div> - Sticky container
+  └── <div> - Container with max-width
+      └── <div> - Flex row
+          ├── Filter Label Section
+          │   ├── Filter icon
+          │   └── "Active Filters:" text
+          │
+          ├── Filter Pills Container (flex-1)
+          │   ├── Filter Pill 1
+          │   │   ├── Label text (e.g., "Year:")
+          │   │   ├── Value text (e.g., "2023")
+          │   │   └── Remove button (X icon)
+          │   ├── Filter Pill 2
+          │   └── Filter Pill N...
+          │
+          └── Add Filter Button
+              ├── Plus icon
+              └── "Add Filter" text
+```
+
+
+
+Detailed Styling
+
+
+Container:
+```css
+Position: sticky, top: 80px (top-20, below navbar), z-index: 40
+Background: backdrop-blur-xl + bg-black/20 (rgba(0,0,0,0.2))
+Border: border-b border-white/5 (rgba(255,255,255,0.05))
+```
+
+
+
+Inner Container:
+```css
+Max-width: container
+Padding: px-6 py-4 (24px horizontal, 16px vertical)
+```
+
+
+
+Main Flex Row:
+```css
+Display: flex
+Align: center
+Gap: 16px (gap-4)
+```
+
+
+
+Filter Label Section:
+```css
+Display: flex
+Align: center
+Gap: 8px (gap-2)
+Icon:
+
+Size: w-4 h-4 (16x16px)
+Color: neutral-400 (#a3a3a3)
+Text:
+Size: text-sm (14px)
+Color: neutral-400 (#a3a3a3)
+```
+
+
+Filter Pills Container:
+```css
+Display: flex
+Align: center
+Gap: 8px (gap-2)
+Flex: 1 (takes remaining space)
+Wrap: yes (flex-wrap)
+
+
+
+Empty State:
+
+Text: "No filters applied"
+Size: text-sm (14px)
+Color: neutral-500 (#737373)
+```
+
+
+Individual Filter Pill:
+```css
+Container:
+
+Display: flex
+Align: center
+Gap: 8px (gap-2)
+Padding: px-3 py-1.5 (12px horizontal, 6px vertical)
+Border-radius: rounded-lg (8px)
+Background: bg-white/10 (rgba(255,255,255,0.1))
+Backdrop-blur: yes
+Border: border-white/20 (rgba(255,255,255,0.2))
+Transition: all
+
+
+Hover State:
+
+Background: bg-white/15 (rgba(255,255,255,0.15))
+
+
+Label Text (e.g., "Year:"):
+
+Size: text-xs (12px)
+Color: neutral-400 (#a3a3a3)
+
+
+Value Text (e.g., "2023"):
+
+Size: text-sm (14px)
+Color: white (#ffffff)
+
+
+Remove Button:
+
+Margin-left: 4px (ml-1)
+Padding: 2px (p-0.5)
+Border-radius: rounded
+Icon size: w-3 h-3 (12x12px)
+Icon color default: neutral-400 (#a3a3a3)
+Icon color hover: white (#ffffff)
+Background hover: bg-white/20
+Transition: colors
+```
+
+
+Add Filter Button:
+```css
+Default State:
+
+Display: flex, align center
+Gap: 8px (gap-2)
+Padding: px-4 py-2 (16px horizontal, 8px vertical)
+Border-radius: rounded-lg (8px)
+Background: bg-white/10 (rgba(255,255,255,0.1))
+Backdrop-blur: yes
+Border: border-white/20 (rgba(255,255,255,0.2))
+Text: white (#ffffff)
+White-space: nowrap
+Transition: all 300ms
+
+
+Hover State:
+
+Background: bg-white/15 (rgba(255,255,255,0.15))
+Border: border-white/30 (rgba(255,255,255,0.3))
+Transform: scale(1.05)
+
+
+Icon:
+
+Size: w-4 h-4 (16x16px)
+
+
+Text:
+
+Size: text-sm (14px)
+```
+
+
+---
+
+
+
+Main Content Area
+
+
+Structure (`/App.tsx` main section)
+```
+<main>
+  └── DashboardCarousel (receives category prop)
+```
+
+
+
+Styling
+```css
+Container (main tag):
+
+Max-width: container
+Margin: auto (centers horizontally)
+Padding: px-6 py-8 pb-16 (24px horizontal, 32px top, 64px bottom)
+Min-height: 100vh
+```
+
+
+---
+
+
+
+3D Carousel System
+
+
+Structure (`/components/Carousel3D.tsx`)
+```
+<div> - Root container with padding
+  └── <div> - Perspective container
+      └── <div> - Carousel wrapper (min-height: 1000px)
+          └── <div> - Content container
+              ├── Page 1 (absolutely positioned)
+              │   └── PageLayout component
+              ├── Page 2 (absolutely positioned)
+              │   └── PageLayout component
+              └── Page N...
+  ├── Previous Button (absolutely positioned)
+  ├── Next Button (absolutely positioned)
+  └── Indicators Row
+      ├── Dot 1
+      ├── Dot 2
+      └── Dot N...
+```
+
+
+
+Detailed Styling
+
+
+Root Container:
+```css
+Position: relative
+Padding: px-20 py-12 (80px horizontal, 48px vertical)
+```
+
+
+
+Perspective Container:
+```css
+Position: relative
+Overflow: visible
+Perspective: 2000px
+Perspective-origin: center center
+```
+
+
+
+Carousel Wrapper:
+```css
+Position: relative
+Width: 100%
+Min-height: 1000px
+```
+
+
+
+Content Container:
+```css
+Position: relative
+Width: 100%
+Height: 100%
+Display: flex
+Align: start
+Justify: center
+```
+
+
+
+Individual Page (Carousel Item):
+```css
+Position: absolute
+Top: 0
+Left: 0
+Width: 100%
+Transition: all 700ms ease-out
+Transform-style: preserve-3d
+
+
+
+Active Page:
+
+Transform: translateX(0) translateZ(0) scale(1) rotateY(0deg)
+Opacity: 1
+Z-index: 30
+Pointer-events: auto
+Filter: blur(0px)
+
+
+Previous Page (left):
+
+Transform: translateX(-60%) translateZ(-400px) scale(0.75) rotateY(25deg)
+Opacity: 0.4
+Z-index: 10
+Pointer-events: none
+Filter: blur(2px)
+
+
+Next Page (right):
+
+Transform: translateX(60%) translateZ(-400px) scale(0.75) rotateY(-25deg)
+Opacity: 0.4
+Z-index: 10
+Pointer-events: none
+Filter: blur(2px)
+
+
+Hidden Pages:
+
+Transform: translateX(0) translateZ(-800px) scale(0.5) rotateY(0deg)
+Opacity: 0
+Z-index: 0
+Pointer-events: none
+```
+
+
+Navigation Buttons:
+```css
+Position: absolute
+Top: 55% (positioned between chart rows)
+Transform: translateY(-50%)
+Z-index: 40
+Size: w-14 h-14 (56x56px)
+Border-radius: rounded-full
+Background: backdrop-blur-md + bg-white/10 (rgba(255,255,255,0.1))
+Border: border-white/20 (rgba(255,255,255,0.2))
+Display: flex, center items
+Shadow: shadow-lg + shadow-black/40
+Transition: all 300ms
+
+
+
+Previous Button:
+
+Left: 0
+
+
+Next Button:
+
+Right: 0
+
+
+Hover State:
+
+Background: bg-white/20 (rgba(255,255,255,0.2))
+Transform: scale(1.1)
+Previous also: translateX(-8px) [hover:-translate-x-2]
+Next also: translateX(8px) [hover:translate-x-2]
+
+
+Icon:
+
+Size: w-6 h-6 (24x24px)
+Color: white (#ffffff)
+```
+
+
+Page Indicators:
+```css
+Container:
+
+Display: flex
+Align: center
+Justify: center
+Gap: 8px (gap-2)
+Margin-top: 32px (mt-8)
+
+
+Individual Dot (button):
+
+Height: 8px (h-2)
+Border-radius: rounded-full
+Transition: all 300ms
+
+
+Active Dot:
+
+Width: 32px (w-8)
+Background: white/80 (rgba(255,255,255,0.8))
+
+
+Inactive Dot:
+
+Width: 8px (w-2)
+Background: white/30 (rgba(255,255,255,0.3))
+
+
+Inactive Hover:
+
+Background: white/50 (rgba(255,255,255,0.5))
+```
+
+
+---
+
+
+
+Page Layout Component
+
+
+Structure (`/components/PageLayout.tsx`)
+```
+<div> - Root container
+  ├── Page Header Card
+  │   └── <div> - Flex row
+  │       ├── Icon Container
+  │       │   └── TrendingUp icon
+  │       └── Text Container
+  │           ├── Title (h2)
+  │           └── Description (p)
+  │
+  └── Charts Grid
+      ├── ChartCard 1 (top-left)
+      ├── ChartCard 2 (top-right)
+      ├── ChartCard 3 (bottom-left)
+      └── ChartCard 4 (bottom-right)
+```
+
+
+
+Detailed Styling
+
+
+Root Container:
+```css
+Width: 100%
+Padding-bottom: 32px (pb-8)
+```
+
+
+
+Page Header Card:
+```css
+Margin-bottom: 32px (mb-8)
+Border-radius: rounded-2xl (16px)
+Background: backdrop-blur-xl + gradient from white/15 to white/5
+  Linear: rgba(255,255,255,0.15) → rgba(255,255,255,0.05)
+Border: border-white/30 (rgba(255,255,255,0.3))
+Padding: 32px (p-8)
+Shadow: shadow-2xl + shadow-black/40
+```
+
+
+
+Header Flex Row:
+```css
+Display: flex
+Align: start
+Gap: 16px (gap-4)
+```
+
+
+
+Icon Container:
+```css
+Padding: 12px (p-3)
+Border-radius: rounded-xl (12px)
+Background: bg-white/20 (rgba(255,255,255,0.2))
+Backdrop-blur: yes
+Border: border-white/30 (rgba(255,255,255,0.3))
+
+
+
+Icon:
+
+Size: w-6 h-6 (24x24px)
+Color: white (#ffffff)
+```
+
+
+Text Container:
+```css
+Flex: 1
+
+
+
+Title (h2):
+
+Color: white (#ffffff)
+Margin-bottom: 12px (mb-3)
+Font: inherits from globals.css (--text-xl, weight 500)
+
+
+Description (p):
+
+Color: neutral-300 (#d4d4d4)
+Line-height: leading-relaxed (1.625)
+Font: inherits from globals.css
+```
+
+
+Charts Grid:
+```css
+Display: grid
+Grid columns: 
+
+Mobile: 1 column (grid-cols-1)
+Large screens: 2 columns (lg:grid-cols-2)
+Gap: 24px (gap-6)
+```
+
+
+---
+
+
+
+Chart Card Component
+
+
+Structure (`/components/ChartCard.tsx`)
+```
+<div> - Outer container (group)
+  └── <div> - Card container
+      ├── Header Section
+      │   └── <div> - Padding container
+      │       └── <div> - Flex row
+      │           ├── Icon Container
+      │           │   └── Info icon
+      │           └── Text Container
+      │               ├── Title (h3)
+      │               └── Description (p)
+      │
+      └── Chart Content Section
+          └── <div> - Padding container
+              └── {children} (actual chart component)
+```
+
+
+
+Detailed Styling
+
+
+Outer Container:
+```css
+Group: yes (for group-hover states)
+Height: 100% (h-full)
+```
+
+
+
+Card Container:
+```css
+Height: 100% (h-full)
+Border-radius: rounded-2xl (16px)
+Background: backdrop-blur-xl + gradient from white/10 to white/5
+  Linear: rgba(255,255,255,0.1) → rgba(255,255,255,0.05)
+Border: border-white/20 (rgba(255,255,255,0.2))
+Shadow: shadow-2xl + shadow-black/40
+Overflow: hidden
+Transition: all 300ms
+
+
+
+Hover State:
+
+Shadow: shadow-black/60
+Border: border-white/30 (rgba(255,255,255,0.3))
+```
+
+
+Header Section:
+```css
+Padding: 24px (p-6)
+Border-bottom: border-white/10 (rgba(255,255,255,0.1))
+Background: gradient from white/5 to transparent
+  Linear: rgba(255,255,255,0.05) → transparent
+```
+
+
+
+Header Flex Row:
+```css
+Display: flex
+Align: start
+Gap: 12px (gap-3)
+```
+
+
+
+Header Icon Container:
+```css
+Padding: 8px (p-2)
+Border-radius: rounded-lg (8px)
+Background: bg-white/10 (rgba(255,255,255,0.1))
+Backdrop-blur: yes
+Border: border-white/20 (rgba(255,255,255,0.2))
+
+
+
+Icon:
+
+Size: w-4 h-4 (16x16px)
+Color: white (#ffffff)
+```
+
+
+Header Text Container:
+```css
+Flex: 1
+
+
+
+Title (h3):
+
+Color: white (#ffffff)
+Margin-bottom: 8px (mb-2)
+Font: inherits from globals.css (--text-lg, weight 500)
+
+
+Description (p):
+
+Size: text-sm (14px)
+Color: neutral-400 (#a3a3a3)
+Line-height: leading-relaxed (1.625)
+```
+
+
+Chart Content Section:
+```css
+Padding: 24px (p-6)
+```
+
+
+
+---
+
+
+
+Chart Components
+
+
+Common Chart Styling (All Charts)
+
+
+Container:
+```tsx
+<ResponsiveContainer width="100%" height={300}>
+```
+
+
+
+CartesianGrid:
+```tsx
+strokeDasharray="3 3"
+stroke="rgba(255,255,255,0.1)"
+```
+
+
+
+XAxis:
+```tsx
+stroke="rgba(255,255,255,0.5)"
+style={{ fontSize: '12px' }}
+```
+
+
+
+YAxis:
+```tsx
+stroke="rgba(255,255,255,0.5)"
+style={{ fontSize: '12px' }}
+```
+
+
+
+Tooltip:
+```tsx
+contentStyle={{
+  backgroundColor: 'rgba(0,0,0,0.9)',
+  border: '1px solid rgba(255,255,255,0.2)',
+  borderRadius: '8px',
+  backdropFilter: 'blur(12px)'
+}}
+labelStyle={{ color: '#fff' }}
+```
+
+
+
+Legend:
+```tsx
+wrapperStyle={{ paddingTop: '20px' }}
+```
+
+
+
+---
+
+
+
+Individual Chart Specifications
+
+
+1. Injury Trends Chart (`/components/charts/InjuryTrendsChart.tsx`)
+```tsx
+Type: LineChart
+Lines:
+
+Fatal:
+Stroke: #ef4444 (red-500)
+Stroke-width: 2
+Dot fill: #ef4444, radius: 3
+Name: "Fatal"
+
+
+Serious:
+Stroke: #f59e0b (amber-500)
+Stroke-width: 2
+Dot fill: #f59e0b, radius: 3
+Name: "Serious"
+
+
+Minor:
+Stroke: #a3a3a3 (neutral-400)
+Stroke-width: 2
+Dot fill: #a3a3a3, radius: 3
+Name: "Minor"
+
+
+Data Format:
+{ month: string, fatal: number, serious: number, minor: number }
+```
+
+
+
+2. Collisions by Borough Chart (`/components/charts/CollisionsByBoroughChart.tsx`)
+```tsx
+Type: BarChart
+Bars:
+
+Total Collisions:
+Fill: #737373 (neutral-500)
+Radius: [8, 8, 0, 0] (rounded top)
+Name: "Total Collisions"
+
+
+Total Injuries:
+Fill: #a3a3a3 (neutral-400)
+Radius: [8, 8, 0, 0]
+Name: "Total Injuries"
+
+
+Data Format:
+{ borough: string, collisions: number, injuries: number }
+```
+
+
+
+3. Time of Day Chart (`/components/charts/TimeOfDayChart.tsx`)
+```tsx
+Type: AreaChart
+Area:
+
+Gradient ID: "colorIncidents"
+Stop 1: offset 5%, color #d4d4d4, opacity 0.3
+Stop 2: offset 95%, color #d4d4d4, opacity 0
+Stroke: #d4d4d4 (neutral-300)
+Stroke-width: 2
+Fill: url(#colorIncidents)
+Name: "Incidents"
+
+
+Data Format:
+{ hour: string, incidents: number }
+```
+
+
+
+4. Vehicle Type Chart (`/components/charts/VehicleTypeChart.tsx`)
+```tsx
+Type: BarChart (horizontal)
+Layout: vertical
+Colors Array (7 colors):
+['#525252', '#737373', '#8a8a8a', '#a3a3a3', '#b8b8b8', '#d4d4d4', '#e5e5e5']
+
+
+
+Bar:
+
+Radius: [0, 8, 8, 0] (rounded right)
+Each bar uses Cell with different color from array
+Name: "Incidents"
+
+
+Y-Axis:
+
+Width: 100px
+Type: category
+DataKey: "type"
+
+
+Data Format:
+{ type: string, count: number }
+```
+
+
+
+5. Contributing Factors Chart (`/components/charts/ContributingFactorsChart.tsx`)
+```tsx
+Type: BarChart (horizontal)
+Layout: vertical
+Colors Array (6 colors):
+['#404040', '#525252', '#737373', '#8a8a8a', '#a3a3a3', '#d4d4d4']
+
+
+
+Bar:
+
+Radius: [0, 8, 8, 0] (rounded right)
+Each bar uses Cell with different color from array
+Name: "Incidents"
+
+
+Y-Axis:
+
+Width: 150px
+Type: category
+DataKey: "factor"
+
+
+Data Format:
+{ factor: string, count: number }
+```
+
+
+
+6. Monthly Trends Chart (`/components/charts/MonthlyTrendsChart.tsx`)
+```tsx
+Type: ComposedChart
+Components:
+
+Bar (left Y-axis):
+Fill: #737373 (neutral-500)
+Radius: [8, 8, 0, 0]
+DataKey: "collisions"
+Name: "Total Collisions"
+yAxisId: "left"
+
+
+Line (right Y-axis):
+Stroke: #e5e5e5 (neutral-200)
+Stroke-width: 2
+Dot fill: #e5e5e5, radius: 4
+DataKey: "avgSeverity"
+Name: "Avg Severity"
+yAxisId: "right"
+
+
+Y-Axes:
+
+Left axis: orientation default, yAxisId "left"
+Right axis: orientation "right", yAxisId "right"
+
+
+Data Format:
+{ month: string, collisions: number, avgSeverity: number }
+```
+
+
+
+---
+
+
+
+Data Structure (`/components/DashboardCarousel.tsx`)
+
+
+Category Pages Configuration
+
+
+Each category returns an array of page objects:
+
+
+
+```typescript
+interface Page {
+  pageTitle: string;        // Main page title
+  pageDescription: string;  // Descriptive text
+  charts: Array<{
+    title: string;          // Chart card title
+    description: string;    // Chart card description
+    chart: ReactNode;       // Chart component
+  }>;
+}
+```
+
+
+
+Categories:
+
+`people` - 1 page with 4 charts
+`vehicle` - 1 page with 4 charts
+`merged` - 2 pages with 4 charts each
+`research` - 1 page with 4 charts
+
+
+---
+
+
+
+Responsive Breakpoints
+
+
+```css
+Mobile (default): Single column layout
+Large (lg): 
+
+Grid columns: 2 (for charts)
+Breakpoint: 1024px
+```
+
+
+---
+
+
+
+Z-Index Hierarchy
+
+
+```
+Level 50: Navbar (sticky top)
+Level 40: Filter breadcrumb (sticky below navbar)
+Level 40: Carousel navigation buttons
+Level 30: Active carousel page
+Level 20: (unused)
+Level 10: Adjacent carousel pages
+Level 0: Hidden carousel pages
+```
+
+
+
+---
+
+
+
+Animation & Transition Details
+
+
+Standard Transitions:
+```css
+transition-all duration-300 (# NYC Traffic Collision Dashboard - Complete Component Structure Guide
+
+
+
+📐 Overall Page Architecture
+
+
+```
+App.tsx (Root Container)
+├── Navbar (Sticky top navbar)
+├── FilterBreadcrumb (Sticky filter bar)
+└── Main Container
+    └── DashboardCarousel
+        └── Carousel3D
+            └── PageLayout (Multiple pages in carousel)
+                ├── Page Header
+                └── Charts Grid (2x2 grid)
+                    └── ChartCard (4 cards per page)
+                        ├── Card Header
+                        └── Chart Component
+```
+
+
+
+---
+
+
+
+🎯 Component 1: ROOT CONTAINER (App.tsx)
+
+
+Structure:
+```
+<div> Main wrapper
+  ├── <Navbar>
+  ├── <FilterBreadcrumb>
+  └── <main> Content container
+      └── <DashboardCarousel>
+```
+
+
+
+Styling Details:
+
+
+Main Wrapper:
+
+Class: `min-h-screen bg-gradient-to-br from-neutral-950 via-neutral-900 to-neutral-950`
+Display: Full viewport height
+Background: Diagonal gradient (top-left to bottom-right)
+Start: `#0a0a0a` (neutral-950)
+Middle: `#171717` (neutral-900)
+End: `#0a0a0a` (neutral-950)
+
+
+Main Container:
+
+Class: `container mx-auto px-6 py-8 pb-16 min-h-screen`
+Max-width: Responsive container (1280px on xl screens)
+Margin: Centered horizontally
+Padding: 
+Horizontal: 24px (px-6)
+Top: 32px (py-8)
+Bottom: 64px (pb-16)
+Min-height: Full viewport
+
+
+---
+
+
+
+🎯 Component 2: NAVBAR
+
+
+Structure:
+```
+<nav> Sticky navigation (backdrop-blur glass)
+  └── <div> Container
+      └── <div> Flex row (space-between)
+          ├── LEFT SECTION
+          │   └── <div> Logo + Title group
+          │       ├── <div> Logo container (glass box)
+          │       │   └── <Car> Icon
+          │       └── <div> Title group
+          │           ├── <h1> Main title
+          │           └── <p> Subtitle
+          │
+          └── RIGHT SECTION
+              └── <div> Flex row with gap
+                  ├── <div> Category buttons group
+                  │   └── <button> × 4 category buttons
+                  │       ├── <Icon> Category icon
+                  │       └── <span> Category label
+                  ├── <div> Vertical divider
+                  └── <button> Generate Report button
+                      ├── <FileText> Icon
+                      └── <span> Button text
+```
+
+
+
+Styling Details:
+
+
+Nav Container:
+
+Position: `sticky top-0 z-50`
+Background: `backdrop-blur-xl bg-black/40`
+Blur: 24px
+Color: `rgba(0, 0, 0, 0.4)`
+Border: `border-b border-white/10`
+Bottom only: 1px solid `rgba(255, 255, 255, 0.1)`
+
+
+Inner Container:
+
+Class: `container mx-auto px-6`
+Max-width: 1280px on xl
+Padding: 0 24px
+
+
+Flex Row:
+
+Class: `flex items-center justify-between h-20`
+Height: 80px
+Alignment: Vertical center, horizontal space-between
+
+
+Logo Container:
+
+Class: `w-10 h-10 rounded-lg bg-gradient-to-br from-white/20 to-white/5 backdrop-blur-md flex items-center justify-center border border-white/20`
+Size: 40px × 40px
+Border-radius: 8px
+Background gradient: 
+Start: `rgba(255, 255, 255, 0.2)`
+End: `rgba(255, 255, 255, 0.05)`
+Border: 1px solid `rgba(255, 255, 255, 0.2)`
+Icon size: 20px × 20px, white color
+
+
+Title:
+
+H1: `text-white tracking-tight`
+Color: `#ffffff`
+Font-size: From globals.css (--text-2xl)
+Letter-spacing: -0.025em
+
+
+Subtitle:
+
+Class: `text-xs text-neutral-400`
+Font-size: 12px
+Color: `#a3a3a3`
+
+
+Category Buttons (Inactive):
+
+Class: `flex items-center gap-2 px-4 py-2.5 rounded-lg transition-all duration-300 bg-white/5 backdrop-blur-md border border-white/10 text-neutral-400`
+Padding: 16px horizontal, 10px vertical
+Border-radius: 8px
+Background: `rgba(255, 255, 255, 0.05)` with 12px blur
+Border: 1px solid `rgba(255, 255, 255, 0.1)`
+Text: `#a3a3a3`
+Icon size: 16px × 16px
+Font-size: 14px (text-sm)
+Transition: 300ms all properties
+
+
+Category Buttons (Active):
+
+Additional classes: `bg-white/20 border-white/30 text-white shadow-lg shadow-white/10`
+Background: `rgba(255, 255, 255, 0.2)`
+Border: `rgba(255, 255, 255, 0.3)`
+Text: `#ffffff`
+Shadow: Large, with `rgba(255, 255, 255, 0.1)` glow
+
+
+Category Buttons (Hover - Inactive only):
+
+Classes: `hover:bg-white/10 hover:text-white hover:border-white/20`
+Background: `rgba(255, 255, 255, 0.1)`
+Text: `#ffffff`
+Border: `rgba(255, 255, 255, 0.2)`
+
+
+Vertical Divider:
+
+Class: `h-8 w-px bg-white/20`
+Height: 32px
+Width: 1px
+Color: `rgba(255, 255, 255, 0.2)`
+
+
+Generate Report Button:
+
+Class: `flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gradient-to-r from-white/20 to-white/10 backdrop-blur-md border border-white/30 text-white transition-all duration-300`
+Padding: 20px horizontal, 10px vertical
+Background gradient (left to right):
+Start: `rgba(255, 255, 255, 0.2)`
+End: `rgba(255, 255, 255, 0.1)`
+Border: `rgba(255, 255, 255, 0.3)`
+
+
+Generate Report Button (Hover):
+
+Classes: `hover:from-white/30 hover:to-white/20 hover:shadow-lg hover:shadow-white/20`
+Background: `rgba(255, 255, 255, 0.3)` → `rgba(255, 255, 255, 0.2)`
+Shadow: Large with `rgba(255, 255, 255, 0.2)` glow
+
+
+---
+
+
+
+🎯 Component 3: FILTER BREADCRUMB BAR
+
+
+Structure:
+```
+<div> Sticky filter bar (backdrop-blur glass)
+  └── <div> Container
+      └── <div> Flex row
+          ├── LEFT: Filter label section
+          │   └── <div> Flex row (icon + text)
+          │       ├── <Filter> Icon
+          │       └── <span> "Active Filters:"
+          │
+          ├── CENTER: Filter pills (flex-1)
+          │   └── <div> Flex wrap container
+          │       └── IF filters exist:
+          │           └── <div> × N filter pills
+          │               ├── <span> Label
+          │               ├── <span> Value
+          │               └── <button> Remove (X icon)
+          │           OR
+          │           └── <span> "No filters applied"
+          │
+          └── RIGHT: Add filter button
+              └── <button> Add Filter
+                  ├── <Plus> Icon
+                  └── <span> "Add Filter"
+```
+
+
+
+Styling Details:
+
+
+Filter Bar Container:
+
+Position: `sticky top-20 z-40`
+Sticks 80px from top (below navbar)
+Background: `backdrop-blur-xl bg-black/20`
+Blur: 24px
+Color: `rgba(0, 0, 0, 0.2)`
+Border: `border-b border-white/5`
+Bottom only: 1px solid `rgba(255, 255, 255, 0.05)`
+
+
+Inner Container:
+
+Class: `container mx-auto px-6 py-4`
+Padding: 24px horizontal, 16px vertical
+
+
+Flex Row:
+
+Class: `flex items-center gap-4`
+Gap: 16px between sections
+
+
+Filter Icon & Label:
+
+Icon class: `w-4 h-4`
+Size: 16px × 16px
+Color: `#a3a3a3`
+Text class: `text-sm text-neutral-400`
+Font-size: 14px
+Color: `#a3a3a3`
+
+
+Filter Pills Container:
+
+Class: `flex items-center gap-2 flex-wrap flex-1`
+Gap: 8px between pills
+Flex-grow: 1 (takes available space)
+Wrap: Allows pills to wrap to next line
+
+
+Individual Filter Pill:
+
+Class: `group flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/10 backdrop-blur-md border border-white/20 transition-all`
+Padding: 12px horizontal, 6px vertical
+Border-radius: 8px
+Background: `rgba(255, 255, 255, 0.1)` with 12px blur
+Border: 1px solid `rgba(255, 255, 255, 0.2)`
+Transition: All properties
+
+
+Filter Pill (Hover):
+
+Class: `hover:bg-white/15`
+Background: `rgba(255, 255, 255, 0.15)`
+
+
+Filter Pill Label:
+
+Class: `text-xs text-neutral-400`
+Font-size: 12px
+Color: `#a3a3a3`
+
+
+Filter Pill Value:
+
+Class: `text-sm text-white`
+Font-size: 14px
+Color: `#ffffff`
+
+
+Remove Button (X):
+
+Class: `ml-1 p-0.5 rounded hover:bg-white/20 transition-colors`
+Padding: 2px
+Border-radius: 4px
+Hover background: `rgba(255, 255, 255, 0.2)`
+
+
+X Icon:
+
+Class: `w-3 h-3 text-neutral-400 group-hover:text-white`
+Size: 12px × 12px
+Default color: `#a3a3a3`
+Hover color: `#ffffff` (when parent pill is hovered)
+
+
+No Filters Text:
+
+Class: `text-sm text-neutral-500`
+Font-size: 14px
+Color: `#737373`
+
+
+Add Filter Button:
+
+Class: `flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 backdrop-blur-md border border-white/20 text-white transition-all duration-300 whitespace-nowrap`
+Padding: 16px horizontal, 8px vertical
+Background: `rgba(255, 255, 255, 0.1)` with 12px blur
+Border: `rgba(255, 255, 255, 0.2)`
+No line breaks
+
+
+Add Filter Button (Hover):
+
+Classes: `hover:bg-white/15 hover:border-white/30 hover:scale-105`
+Background: `rgba(255, 255, 255, 0.15)`
+Border: `rgba(255, 255, 255, 0.3)`
+Transform: scale(1.05)
+
+
+---
+
+
+
+🎯 Component 4: CAROUSEL3D
+
+
+Structure:
+```
+<div> Carousel wrapper (relative positioning)
+  └── <div> Perspective container
+      └── <div> Carousel container (minHeight: 1000px)
+          └── <div> Flex container for pages
+              ├── <div> × N Page wrappers (absolute positioned)
+              │   └── <PageLayout> Individual pages
+              │
+              ├── <button> Previous arrow (left)
+              │   └── <ChevronLeft> Icon
+              │
+              ├── <button> Next arrow (right)
+              │   └── <ChevronRight> Icon
+              │
+              └── <div> Page indicators
+                  └── <button> × N Dots
+```
+
+
+
+Styling Details:
+
+
+Outer Wrapper:
+
+Class: `relative px-20 py-12`
+Position: Relative
+Padding: 80px horizontal, 48px vertical
+
+
+Perspective Container:
+
+Class: `relative overflow-visible`
+Inline style: `perspective: '2000px', perspectiveOrigin: 'center center'`
+Creates 3D space with 2000px depth
+
+
+Carousel Container:
+
+Class: `relative w-full`
+Inline style: `minHeight: '1000px'`
+Height: Minimum 1000px to prevent layout shift
+
+
+Flex Container:
+
+Class: `relative w-full h-full flex items-start justify-center`
+Alignment: Top-aligned, horizontally centered
+
+
+Page Wrappers (Active Page):
+
+Class: `absolute top-0 left-0 w-full transition-all duration-700 ease-out`
+Position: Absolute at origin
+Width: 100%
+Transition: 700ms ease-out for smooth animations
+Inline styles:
+`transform: 'translateX(0) translateZ(0) scale(1) rotateY(0deg)'`
+`opacity: 1`
+`zIndex: 30`
+`pointerEvents: 'auto'`
+`filter: 'blur(0px)'`
+`transformStyle: 'preserve-3d'`
+
+
+Page Wrappers (Previous Page - Left):
+
+Inline styles:
+`transform: 'translateX(-60%) translateZ(-400px) scale(0.75) rotateY(25deg)'`
+Move 60% left
+Push 400px back in 3D space
+Scale to 75%
+Rotate 25° on Y-axis (card faces right)
+`opacity: 0.4`
+`zIndex: 10`
+`pointerEvents: 'none'`
+`filter: 'blur(2px)'`
+
+
+Page Wrappers (Next Page - Right):
+
+Inline styles:
+`transform: 'translateX(60%) translateZ(-400px) scale(0.75) rotateY(-25deg)'`
+Move 60% right
+Push 400px back in 3D space
+Scale to 75%
+Rotate -25° on Y-axis (card faces left)
+`opacity: 0.4`
+`zIndex: 10`
+`pointerEvents: 'none'`
+`filter: 'blur(2px)'`
+
+
+Page Wrappers (Hidden Pages):
+
+Inline styles:
+`transform: 'translateX(0) translateZ(-800px) scale(0.5) rotateY(0deg)'`
+`opacity: 0`
+`zIndex: 0`
+
+
+Navigation Arrows (Both):
+
+Class: `group absolute z-40 w-14 h-14 rounded-full backdrop-blur-md bg-white/10 border border-white/20 text-white transition-all duration-300 shadow-lg shadow-black/40 flex items-center justify-center`
+Position: Absolute
+Size: 56px × 56px
+Shape: Circle (rounded-full)
+Background: `rgba(255, 255, 255, 0.1)` with 12px blur
+Border: 1px solid `rgba(255, 255, 255, 0.2)`
+Shadow: Large with `rgba(0, 0, 0, 0.4)`
+Content: Centered (flex)
+
+
+Left Arrow Position:
+
+Inline style: `top: '55%', transform: 'translateY(-50%)'`
+Position: Left: 0, vertically centered at 55% (between chart rows)
+
+
+Right Arrow Position:
+
+Inline style: `top: '55%', transform: 'translateY(-50%)'`
+Position: Right: 0, vertically centered at 55%
+
+
+Arrows (Hover):
+
+Classes: `hover:bg-white/20 hover:scale-110`
+Left arrow: `hover:-translate-x-2` (moves 8px left)
+Right arrow: `hover:translate-x-2` (moves 8px right)
+Background: `rgba(255, 255, 255, 0.2)`
+Scale: 1.1
+
+
+Arrow Icons:
+
+Class: `w-6 h-6`
+Size: 24px × 24px
+Color: `#ffffff`
+
+
+Indicators Container:
+
+Class: `flex items-center justify-center gap-2 mt-8`
+Layout: Horizontal center-aligned
+Gap: 8px between dots
+Margin-top: 32px
+
+
+Indicator Dots (Active):
+
+Class: `h-2 rounded-full transition-all duration-300 w-8 bg-white/80`
+Height: 8px
+Width: 32px
+Border-radius: Full (pill shape)
+Background: `rgba(255, 255, 255, 0.8)`
+
+
+Indicator Dots (Inactive):
+
+Class: `h-2 rounded-full transition-all duration-300 w-2 bg-white/30`
+Height: 8px
+Width: 8px
+Border-radius: Full (circle)
+Background: `rgba(255, 255, 255, 0.3)`
+
+
+Indicator Dots (Hover - Inactive):
+
+Class: `hover:bg-white/50`
+Background: `rgba(255, 255, 255, 0.5)`
+
+
+---
+
+
+
+🎯 Component 5: PAGE LAYOUT
+
+
+Structure:
+```
+<div> Page container
+  ├── PAGE HEADER
+  │   └── <div> Header card (glass)
+  │       └── <div> Flex row
+  │           ├── <div> Icon container
+  │           │   └── <TrendingUp> Icon
+  │           └── <div> Text content
+  │               ├── <h2> Page title
+  │               └── <p> Page description
+  │
+  └── CHARTS GRID
+      └── <div> Grid container (2×2)
+          └── <ChartCard> × 4 cards
+```
+
+
+
+Styling Details:
+
+
+Page Container:
+
+Class: `w-full pb-8`
+Width: 100%
+Padding-bottom: 32px
+
+
+Header Card:
+
+Class: `mb-8 rounded-2xl backdrop-blur-xl bg-gradient-to-br from-white/15 to-white/5 border border-white/30 p-8 shadow-2xl shadow-black/40`
+Margin-bottom: 32px
+Border-radius: 16px
+Background gradient (diagonal):
+Start: `rgba(255, 255, 255, 0.15)`
+End: `rgba(255, 255, 255, 0.05)`
+Blur: 24px
+Border: 1px solid `rgba(255, 255, 255, 0.3)`
+Padding: 32px all sides
+Shadow: Extra large with `rgba(0, 0, 0, 0.4)`
+
+
+Header Flex Row:
+
+Class: `flex items-start gap-4`
+Layout: Horizontal
+Alignment: Top-aligned
+Gap: 16px
+
+
+Icon Container:
+
+Class: `p-3 rounded-xl bg-white/20 backdrop-blur-md border border-white/30`
+Padding: 12px
+Border-radius: 12px
+Background: `rgba(255, 255, 255, 0.2)` with 12px blur
+Border: 1px solid `rgba(255, 255, 255, 0.3)`
+
+
+Icon:
+
+Class: `w-6 h-6 text-white`
+Size: 24px × 24px
+Color: `#ffffff`
+
+
+Text Content Container:
+
+Class: `flex-1`
+Flex-grow: Takes remaining space
+
+
+Page Title:
+
+Class: `text-white mb-3`
+Tag: h2
+Color: `#ffffff`
+Font-size: From globals.css (--text-xl)
+Margin-bottom: 12px
+
+
+Page Description:
+
+Class: `text-neutral-300 leading-relaxed`
+Color: `#d4d4d4`
+Line-height: 1.625 (relaxed)
+
+
+Charts Grid:
+
+Class: `grid grid-cols-1 lg:grid-cols-2 gap-6`
+Display: CSS Grid
+Columns: 
+Mobile: 1 column
+Large screens (≥1024px): 2 columns
+Gap: 24px between items
+Result: 2×2 grid on desktop, stacked on mobile
+
+
+---
+
+
+
+🎯 Component 6: CHART CARD
+
+
+Structure:
+```
+<div> Card wrapper (group for hover effects)
+  └── <div> Card (glassmorphism)
+      ├── CARD HEADER
+      │   └── <div> Header section
+      │       └── <div> Flex row
+      │           ├── <div> Info icon container
+      │           │   └── <Info> Icon
+      │           └── <div> Text content
+      │               ├── <h3> Chart title
+      │               └── <p> Chart description
+      │
+      └── CARD CONTENT
+          └── <div> Content section
+              └── {children} Chart component
+```
+
+
+
+Styling Details:
+
+
+Card Wrapper:
+
+Class: `group h-full`
+Purpose: Enables group-hover effects
+Height: 100% to match grid cell
+
+
+Card Container:
+
+Class: `h-full rounded-2xl backdrop-blur-xl bg-gradient-to-br from-white/10 to-white/5 border border-white/20 shadow-2xl shadow-black/40 transition-all duration-300 overflow-hidden`
+Height: 100%
+Border-radius: 16px
+Background gradient (diagonal):
+Start: `rgba(255, 255, 255, 0.1)`
+End: `rgba(255, 255, 255, 0.05)`
+Blur: 24px
+Border: 1px solid `rgba(255, 255, 255, 0.2)`
+Shadow: Extra large with `rgba(0, 0, 0, 0.4)`
+Transition: 300ms all properties
+Overflow: Hidden (clips content)
+
+
+Card (Hover):
+
+Classes: `hover:border-white/30 hover:shadow-black/60`
+Border: `rgba(255, 255, 255, 0.3)`
+Shadow: Darker `rgba(0, 0, 0, 0.6)`
+
+
+Card Header:
+
+Class: `p-6 border-b border-white/10 bg-gradient-to-br from-white/5 to-transparent`
+Padding: 24px all sides
+Border-bottom: 1px solid `rgba(255, 255, 255, 0.1)`
+Background gradient:
+Start: `rgba(255, 255, 255, 0.05)`
+End: transparent
+
+
+Header Flex Row:
+
+Class: `flex items-start gap-3`
+Layout: Horizontal
+Alignment: Top-aligned
+Gap: 12px
+
+
+Info Icon Container:
+
+Class: `p-2 rounded-lg bg-white/10 backdrop-blur-md border border-white/20`
+Padding: 8px
+Border-radius: 8px
+Background: `rgba(255, 255, 255, 0.1)` with 12px blur
+Border: 1px solid `rgba(255, 255, 255, 0.2)`
+
+
+Info Icon:
+
+Class: `w-4 h-4 text-white`
+Size: 16px × 16px
+Color: `#ffffff`
+
+
+Header Text Content:
+
+Class: `flex-1`
+Flex-grow: Takes remaining space
+
+
+Chart Title:
+
+Class: `text-white mb-2`
+Tag: h3
+Color: `#ffffff`
+Font-size: From globals.css (--text-lg)
+Margin-bottom: 8px
+
+
+Chart Description:
+
+Class: `text-sm text-neutral-400 leading-relaxed`
+Font-size: 14px
+Color: `#a3a3a3`
+Line-height: 1.625
+
+
+Card Content:
+
+Class: `p-6`
+Padding: 24px all sides
+Contains the actual chart component
+
+
+---
+
+
+
+🎯 Component 7: CHART COMPONENTS (Recharts)
+
+
+Common Structure (All Charts):
+```
+<ResponsiveContainer width="100%" height={300}>
+  <ChartType data={data}>
+    ├── <CartesianGrid> Grid lines
+    ├── <XAxis> X-axis
+    ├── <YAxis> Y-axis (sometimes 2)
+    ├── <Tooltip> Hover tooltip
+    ├── <Legend> (optional) Chart legend
+    └── Chart elements (Line, Bar, Area, etc.)
+  </ChartType>
+</ResponsiveContainer>
+```
+
+
+
+Styling Details (Common to all charts):
+
+
+ResponsiveContainer:
+
+Width: 100% of parent
+Height: 300px fixed
+
+
+CartesianGrid:
+
+Props: `strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)"`
+Pattern: 3px dash, 3px gap
+Color: `rgba(255, 255, 255, 0.1)`
+
+
+XAxis:
+
+Props: `stroke="rgba(255,255,255,0.5)" style={{ fontSize: '12px' }}`
+Stroke color: `rgba(255, 255, 255, 0.5)`
+Font-size: 12px
+Text color: Inherits from stroke
+
+
+YAxis:
+
+Props: Same as XAxis
+If dual axes: `yAxisId="left"` or `yAxisId="right"`, `orientation="right"`
+
+
+Tooltip:
+
+Props: `contentStyle={{ backgroundColor: 'rgba(0,0,0,0.9)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '8px', backdropFilter: 'blur(12px)' }} labelStyle={{ color: '#fff' }}`
+Background: `rgba(0, 0, 0, 0.9)` (nearly black)
+Border: 1px solid `rgba(255, 255, 255, 0.2)`
+Border-radius: 8px
+Backdrop-filter: 12px blur
+Label color: `#ffffff`
+
+
+Legend:
+
+Props: `wrapperStyle={{ paddingTop: '20px' }}`
+Padding-top: 20px spacing from chart
+
+
+Chart-Specific Styling:
+
+
+1. Injury Trends (Line Chart):
+
+Lines:
+Fatal: `stroke="#ef4444"` (red-500), `strokeWidth={2}`, `dot={{ fill: '#ef4444', r: 3 }}`
+Serious: `stroke="#f59e0b"` (amber-500), `strokeWidth={2}`, `dot={{ fill: '#f59e0b', r: 3 }}`
+Minor: `stroke="#a3a3a3"` (neutral-400), `strokeWidth={2}`, `dot={{ fill: '#a3a3a3', r: 3 }}`
+Line width: 2px
+Dot radius: 3px
+
+
+2. Collisions by Borough (Bar Chart):
+
+Bars:
+Collisions: `fill="#737373"` (neutral-500), `radius={[8, 8, 0, 0]}`
+Injuries: `fill="#a3a3a3"` (neutral-400), `radius={[8, 8, 0, 0]}`
+Top corners rounded: 8px radius
+
+
+3. Time of Day (Area Chart):
+
+Gradient definition:
+  ```
+  <linearGradient id="colorIncidents" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="5%" stopColor="#d4d4d4" stopOpacity={0.3}/>
+    <stop offset="95%" stopColor="#d4d4d4" stopOpacity={0}/>
+  </linearGradient>
+  ```
+Area: `stroke="#d4d4d4"`, `strokeWidth={2}`, `fill="url(#colorIncidents)"`
+
+
+4. Vehicle Type (Horizontal Bar Chart):
+
+Layout: `layout="vertical"`
+Axes: X is numeric, Y is category
+Y-axis width: 100px
+Bar colors (using Cell components):
+`['#525252', '#737373', '#8a8a8a', '#a3a3a3', '#b8b8b8', '#d4d4d4', '#e5e5e5']`
+Bar radius: `[0, 8, 8, 0]` (right side rounded)
+
+
+5. Contributing Factors (Horizontal Bar Chart):
+
+Same structure as Vehicle Type
+Y-axis width: 150px (wider for longer labels)
+Bar colors:
+`['#404040', '#525252', '#737373', '#8a8a8a', '#a3a3a3', '#d4d4d4']`
+
+
+6. Monthly Trends (Composed Chart - Bar + Line):
+
+Bar: `yAxisId="left"`, `fill="#737373"`, `radius={[8, 8, 0, 0]}`
+Line: `yAxisId="right"`, `stroke="#e5e5e5"`, `strokeWidth={2}`, `dot={{ fill: '#e5e5e5', r: 4 }}`
+Two Y-axes: left for bars, right for line
+
+
+---
+
+
+
+📏 SPACING & SIZING REFERENCE
+
+
+Container Widths:
+
+`.container`: Max 1280px (xl breakpoint)
+
+
+Padding Scale:
+
+`p-2`: 8px
+`p-3`: 12px
+`p-4`: 16px
+`p-6`: 24px
+`p-8`: 32px
+`px-20`: 80px horizontal
+`py-12`: 48px vertical
+
+
+Gap Scale:
+
+`gap-2`: 8px
+`gap-3`: 12px
+`gap-4`: 16px
+`gap-6`: 24px
+
+
+Height Scale:
+
+`h-8`: 32px
+`h-10`: 40px
+`h-14`: 56px
+`h-20`: 80px
+
+
+Icon Sizes:
+
+Small: `w-3 h-3` (12px)
+Regular: `w-4 h-4` (16px)
+Medium: `w-5 h-5` (20px)
+Large: `w-6 h-6` (24px)
+
+
+Border Radius:
+
+`rounded`: 4px
+`rounded-lg`: 8px
+`rounded-xl`: 12px
+`rounded-2xl`: 16px
+`rounded-full`: 50% (circle/pill)
+
+
+Z-index Layers:
+
+Navbar: 50
+Filter bar: 40
+Arrows: 40
+Active page: 30
+Adjacent pages: 10
+Hidden pages: 0
+
+
+This complete breakdown should allow Cursor or any developer to recreate the exact visual structure and styling of the dashboard!
+
