@@ -2,10 +2,6 @@ import {
   ResponsiveContainer, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend
 } from 'recharts';
-import {
-  ResponsiveContainer, BarChart, Bar,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend
-} from 'recharts';
 
 interface ContributingFactorsData {
   FACTOR_CATEGORY?: string;
@@ -19,14 +15,6 @@ interface ContributingFactorsSeverityChartProps {
   data: ContributingFactorsData[];
 }
 
-const colors = [
-  '#4CC9F0', '#4895EF', '#4361EE', '#3A0CA3',
-  '#7209B7', '#B5179E', '#F72585', '#FF8FA3'
-];
-
-// Helper to shorten long names
-const short = (name: string) =>
-  name.length > 20 ? name.slice(0, 18) + "…" : name;
 const colors = [
   '#4CC9F0', '#4895EF', '#4361EE', '#3A0CA3',
   '#7209B7', '#B5179E', '#F72585', '#FF8FA3'
@@ -91,8 +79,6 @@ export default function ContributingFactorsSeverityChart({ data }: ContributingF
         <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.15)" />
         <XAxis
           dataKey="factor"
-          tick={{ fill: "#ccc", fontSize: 12 }}
-          angle={-25}
           tick={{ fill: "#ccc", fontSize: 12 }}
           angle={-25}
           textAnchor="end"
