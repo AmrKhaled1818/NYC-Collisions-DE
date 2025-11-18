@@ -1,84 +1,84 @@
 """
 Data Loading & Management Module
-Loads Parquet data at server start and caches in memory
+Connects to PostgreSQL database instead of loading Parquet files
 """
 
 import pandas as pd
 import os
 from typing import Optional
+from db_connection import DBConnection
 
 class DataLoader:
-    """Handles loading and caching of Parquet data"""
+    """Handles database connection and provides interface for data access"""
     
     def __init__(self):
-        self.df: Optional[pd.DataFrame] = None
+        self.db: Optional[DBConnection] = None
+        self.df: Optional[pd.DataFrame] = None  # Kept for compatibility, but will be None
         self.original_df: Optional[pd.DataFrame] = None
+        self._column_names: Optional[list] = None
     
-    def load_data(self, parquet_path: str) -> bool:
+    def load_data(self, dataset_path: str = None) -> bool:
         """
-        Load Parquet data from file path
+        Connect to PostgreSQL database
         Args:
-            parquet_path: Path to the Parquet file
+            dataset_path: Ignored for PostgreSQL (kept for compatibility)
         Returns:
             True if successful, False otherwise
         """
         try:
-            if not os.path.exists(parquet_path):
-                raise FileNotFoundError(f"Dataset not found at {parquet_path}")
+            # Initialize database connection
+            self.db = DBConnection()
             
-            # Load Parquet with error handling
-            self.df = pd.read_parquet(parquet_path)
-            self.original_df = self.df.copy()
+            # Test connection
+            if not self.db.test_connection():
+                raise ConnectionError("Failed to connect to PostgreSQL database")
             
-            # Clean and preprocess data
-            self._preprocess_data()
+            # Get column names from database
+            self._load_column_names()
             
-            print(f"Successfully loaded {len(self.df)} records from {parquet_path}")
+            print("Successfully connected to PostgreSQL database")
             return True
         except Exception as e:
-            print(f"Error loading data: {str(e)}")
-            self.df = None
-            self.original_df = None
+            print(f"Error connecting to database: {str(e)}")
+            self.db = None
             return False
     
-    def _preprocess_data(self):
-        """Preprocess and clean the loaded data"""
-        if self.df is None:
+    def _load_column_names(self):
+        """Load column names from database schema"""
+        if self.db is None:
             return
-        
-        # Convert date columns if they exist
-        date_columns = ['CRASH DATE', 'Crash Date', 'DATE', 'Date']
-        for col in date_columns:
-            if col in self.df.columns:
-                try:
-                    self.df[col] = pd.to_datetime(self.df[col], errors='coerce')
-                    # Extract year if needed
-                    if 'YEAR' not in self.df.columns:
-                        self.df['YEAR'] = self.df[col].dt.year
-                except:
-                    pass
-        
-        # Standardize column names (handle case variations)
-        self.df.columns = self.df.columns.str.strip()
-        
-        # Fill NaN values in key columns
-        key_columns = ['BOROUGH', 'Borough', 'VEHICLE TYPE', 'Vehicle Type']
-        for col in key_columns:
-            if col in self.df.columns:
-                # Handle categorical columns - convert to string if needed
-                if pd.api.types.is_categorical_dtype(self.df[col]):
-                    # Convert categorical to string to allow adding "Unknown"
-                    self.df[col] = self.df[col].astype(str)
-                # Fill NaN values
-                self.df[col] = self.df[col].fillna('Unknown')
+        try:
+            with self.db.get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        SELECT column_name 
+                        FROM information_schema.columns 
+                        WHERE table_name = 'collisions' 
+                        ORDER BY ordinal_position
+                    """)
+                    self._column_names = [row[0] for row in cur.fetchall()]
+        except Exception as e:
+            print(f"Error loading column names: {e}")
+            self._column_names = None
     
     def get_data(self) -> Optional[pd.DataFrame]:
-        """Get the loaded dataframe"""
+        """
+        Get data - returns None for PostgreSQL mode
+        Use query_engine methods instead for querying
+        """
         return self.df
     
+    def get_column_names(self) -> list:
+        """Get column names from database"""
+        if self._column_names is None:
+            self._load_column_names()
+        return self._column_names or []
+    
     def reset_data(self):
-        """Reset to original data"""
-        if self.original_df is not None:
-            self.df = self.original_df.copy()
-            self._preprocess_data()
+        """Reset - no-op for PostgreSQL mode"""
+        pass
+    
+    def get_db_connection(self) -> Optional[DBConnection]:
+        """Get database connection object"""
+        return self.db
 

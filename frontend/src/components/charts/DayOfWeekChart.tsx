@@ -31,12 +31,16 @@ export default function DayOfWeekChart({ data }: DayOfWeekChartProps) {
 
   return (
     <ResponsiveContainer width="100%" height={300}>
-      <BarChart data={processedData}>
+      <BarChart data={processedData} margin={{ top: 20, right: 30, left: 20, bottom: 80 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
         <XAxis
           dataKey="day"
           stroke="rgba(255,255,255,0.5)"
           style={{ fontSize: '12px' }}
+          angle={-45}
+          textAnchor="end"
+          height={80}
+          interval={0}
         />
         <YAxis stroke="rgba(255,255,255,0.5)" style={{ fontSize: '12px' }} />
         <Tooltip

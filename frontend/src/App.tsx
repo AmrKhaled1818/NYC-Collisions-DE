@@ -54,7 +54,7 @@ function App() {
   });
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-neutral-950 via-neutral-900 to-neutral-950">
+    <div className="min-h-screen w-full bg-gradient-to-br from-neutral-950 via-neutral-900 to-neutral-950">
       <Navbar activeCategory={activeCategory} onCategoryChange={handleCategoryChange} />
       <FilterBreadcrumb
         filters={filters}
@@ -62,7 +62,7 @@ function App() {
         onAddFilter={handleGenerateReport}
         onAddFilterTag={handleAddFilter}
       />
-      <main className="container mx-auto px-6 py-8 pb-16 min-h-screen">
+      <main className="container mx-auto px-6 py-8 pb-16">
         <DashboardCarousel category={activeCategory} filters={filtersObject} refreshKey={refreshKey} />
       </main>
     </div>

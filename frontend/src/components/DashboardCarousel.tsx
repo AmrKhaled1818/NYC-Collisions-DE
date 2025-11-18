@@ -44,33 +44,117 @@ export default function DashboardCarousel({ category, filters, refreshKey = 0 }:
   useEffect(() => {
     if (category !== 'research') return;
 
+    // Use streaming for better performance and live updates
+    const useStreaming = true; // Toggle to use streaming or regular fetch
+
     endpoints.forEach((endpoint) => {
       setLoading((prev) => ({ ...prev, [endpoint]: true }));
       setError((prev) => ({ ...prev, [endpoint]: '' }));
 
-      fetch(`${API_BASE}/${endpoint}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ filters }),
-      })
-        .then((res) => res.json())
-        .then((result) => {
-          if (result.success) {
-            setData((prev) => ({ ...prev, [endpoint]: result.data || result }));
-            setError((prev) => ({ ...prev, [endpoint]: '' })); // Clear error on success
-          } else {
-            setError((prev) => ({ ...prev, [endpoint]: result.message || 'Failed to load data' }));
-            setData((prev) => ({ ...prev, [endpoint]: [] })); // Clear data on error
-          }
+      if (useStreaming) {
+        // Use streaming endpoint
+        const streamUrl = `${API_BASE}/stream/${endpoint}`;
+        
+        fetch(streamUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ filters }),
         })
-        .catch((err) => {
-          setError((prev) => ({ ...prev, [endpoint]: err.message }));
+          .then((response) => {
+            if (!response.ok) {
+              throw new Error(`HTTP error! status: ${response.status}`);
+            }
+
+            const reader = response.body?.getReader();
+            const decoder = new TextDecoder();
+            let accumulatedData: any[] = [];
+
+            if (!reader) {
+              throw new Error('No response body');
+            }
+
+            const readStream = () => {
+              reader.read().then(({ done, value }) => {
+                if (done) {
+                  setLoading((prev) => ({ ...prev, [endpoint]: false }));
+                  return;
+                }
+
+                const chunk = decoder.decode(value, { stream: true });
+                const lines = chunk.split('\n');
+
+                for (const line of lines) {
+                  if (line.startsWith('data: ')) {
+                    try {
+                      const message = JSON.parse(line.slice(6));
+
+                      switch (message.type) {
+                        case 'data':
+                          if (message.chunk) {
+                            // Handle both array chunks and object chunks (e.g., { vehicle_positions: [...] })
+                            if (Array.isArray(message.chunk)) {
+                              accumulatedData = [...accumulatedData, ...message.chunk];
+                              setData((prev) => ({ ...prev, [endpoint]: accumulatedData }));
+                            } else if (typeof message.chunk === 'object') {
+                              // For structured data (e.g., { vehicle_positions: [...] }), use the object directly
+                              setData((prev) => ({ ...prev, [endpoint]: message.chunk }));
+                            }
+                          }
+                          break;
+
+                        case 'complete':
+                          setLoading((prev) => ({ ...prev, [endpoint]: false }));
+                          break;
+
+                        case 'error':
+                          setError((prev) => ({ ...prev, [endpoint]: message.message || 'Unknown error' }));
+                          setLoading((prev) => ({ ...prev, [endpoint]: false }));
+                          break;
+                      }
+                    } catch (e) {
+                      console.error('Error parsing SSE message:', e);
+                    }
+                  }
+                }
+
+                readStream();
+              });
+            };
+
+            readStream();
+          })
+          .catch((err) => {
+            setError((prev) => ({ ...prev, [endpoint]: err.message }));
+            setLoading((prev) => ({ ...prev, [endpoint]: false }));
+          });
+      } else {
+        // Fallback to regular fetch
+        fetch(`${API_BASE}/${endpoint}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ filters }),
         })
-        .finally(() => {
-          setLoading((prev) => ({ ...prev, [endpoint]: false }));
-        });
+          .then((res) => res.json())
+          .then((result) => {
+            if (result.success) {
+              setData((prev) => ({ ...prev, [endpoint]: result.data || result }));
+              setError((prev) => ({ ...prev, [endpoint]: '' }));
+            } else {
+              setError((prev) => ({ ...prev, [endpoint]: result.message || 'Failed to load data' }));
+              setData((prev) => ({ ...prev, [endpoint]: [] }));
+            }
+          })
+          .catch((err) => {
+            setError((prev) => ({ ...prev, [endpoint]: err.message }));
+          })
+          .finally(() => {
+            setLoading((prev) => ({ ...prev, [endpoint]: false }));
+          });
+      }
     });
   }, [category, filters, endpoints, refreshKey]);
 
@@ -227,7 +311,7 @@ export default function DashboardCarousel({ category, filters, refreshKey = 0 }:
 
   if (category !== 'research') {
     return (
-      <div className="flex items-center justify-center min-h-screen text-neutral-400">
+      <div className="flex items-center justify-center min-h-[60vh] text-neutral-400">
         Select a category from the navbar to view charts
       </div>
     );

@@ -11,9 +11,10 @@ from query_engine import QueryEngine
 from search_parser import SearchParser
 from research_questions import ResearchQuestions
 from dashboard_api import DashboardAPI
+from streaming_api import StreamingAPI
 
 app = Flask(__name__)
-CORS(app)  # Enable CORS for frontend
+CORS(app, resources={r"/api/*": {"origins": "*", "methods": ["GET", "POST", "OPTIONS"], "allow_headers": ["Content-Type"]}})  # Enable CORS for frontend including streaming
 
 # Initialize data loader
 data_loader = DataLoader()
@@ -24,20 +25,33 @@ dashboard_api = DashboardAPI(data_loader, query_engine)
 
 # Load data at startup (using application context)
 def load_data():
-    """Load Parquet data when server starts"""
-    dataset_path = os.path.join(os.path.dirname(__file__), 'dataset', 'all_merged.parquet')
-    success = data_loader.load_data(dataset_path)
-    if success and data_loader.df is not None:
-        print(f"Data loaded: {len(data_loader.df)} records")
+    """Connect to PostgreSQL database when server starts"""
+    success = data_loader.load_data()
+    if success:
+        print("Connected to PostgreSQL database")
+        # Re-initialize column mapper now that DB is connected
+        query_engine._initialize_column_mapper()
     else:
-        print("Failed to load data")
+        print("Failed to connect to database")
 
 @app.route('/health', methods=['GET'])
 def health_check():
     """Health check endpoint"""
+    # Get record count from database
+    db = data_loader.get_db_connection()
+    record_count = 0
+    if db:
+        try:
+            with db.get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) FROM collisions")
+                    record_count = cur.fetchone()[0]
+        except:
+            pass
+    
     return jsonify({
         'status': 'healthy',
-        'records_loaded': len(data_loader.df) if data_loader.df is not None else 0
+        'records_loaded': record_count
     })
 
 # Filtering & Querying Endpoints
@@ -127,12 +141,19 @@ def search_data():
             'error': str(e)
         }), 400
 
-# Research Question Endpoints
+# Research Question Endpoints (Regular JSON)
 @app.route('/api/research/day-of-week', methods=['GET', 'POST'])
 def day_of_week_analysis():
     """Hamza: Frequency and severity by day of week"""
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.day_of_week_analysis(filters))
+
+# Streaming Endpoints (Server-Sent Events)
+@app.route('/api/research/stream/day-of-week', methods=['POST'])
+def stream_day_of_week():
+    """Stream day of week analysis data"""
+    filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+    return StreamingAPI.stream_aggregated_data(research_questions.day_of_week_analysis, filters)
 
 @app.route('/api/research/severity-over-years', methods=['GET', 'POST'])
 def severity_over_years():
@@ -140,11 +161,23 @@ def severity_over_years():
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.severity_over_years(filters))
 
+@app.route('/api/research/stream/severity-over-years', methods=['POST'])
+def stream_severity_over_years():
+    """Stream severity over years data"""
+    filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+    return StreamingAPI.stream_aggregated_data(research_questions.severity_over_years, filters)
+
 @app.route('/api/research/traffic-control-devices', methods=['GET', 'POST'])
 def traffic_control_devices():
     """Amr: Impact of traffic control devices on collision outcomes"""
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.traffic_control_devices_analysis(filters))
+
+@app.route('/api/research/stream/traffic-control-devices', methods=['POST'])
+def stream_traffic_control_devices():
+    """Stream traffic control devices analysis data"""
+    filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+    return StreamingAPI.stream_aggregated_data(research_questions.traffic_control_devices_analysis, filters)
 
 @app.route('/api/research/contributing-factors', methods=['GET', 'POST'])
 def contributing_factors():
@@ -158,11 +191,26 @@ def contributing_factors():
             'message': f'Error processing contributing factors data: {str(e)}'
         }), 500
 
+@app.route('/api/research/stream/contributing-factors', methods=['POST'])
+def stream_contributing_factors():
+    """Stream contributing factors analysis data"""
+    try:
+        filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+        return StreamingAPI.stream_aggregated_data(research_questions.contributing_factors_analysis, filters)
+    except Exception as e:
+        return StreamingAPI.stream_aggregated_data(lambda f: {'success': False, 'message': str(e)}, filters)
+
 @app.route('/api/research/time-of-day', methods=['GET', 'POST'])
 def time_of_day():
     """Eyad Hussein: Time of day impact on collisions"""
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.time_of_day_analysis(filters))
+
+@app.route('/api/research/stream/time-of-day', methods=['POST'])
+def stream_time_of_day():
+    """Stream time of day analysis data"""
+    filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+    return StreamingAPI.stream_aggregated_data(research_questions.time_of_day_analysis, filters)
 
 @app.route('/api/research/borough-locations', methods=['GET', 'POST'])
 def borough_locations():
@@ -170,11 +218,23 @@ def borough_locations():
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.borough_locations_analysis(filters))
 
+@app.route('/api/research/stream/borough-locations', methods=['POST'])
+def stream_borough_locations():
+    """Stream borough locations analysis data"""
+    filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+    return StreamingAPI.stream_aggregated_data(research_questions.borough_locations_analysis, filters)
+
 @app.route('/api/research/driver-gender', methods=['GET', 'POST'])
 def driver_gender():
     """Aly Hussam: Male vs female driver collisions"""
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.driver_gender_analysis(filters))
+
+@app.route('/api/research/stream/driver-gender', methods=['POST'])
+def stream_driver_gender():
+    """Stream driver gender analysis data"""
+    filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+    return StreamingAPI.stream_aggregated_data(research_questions.driver_gender_analysis, filters)
 
 @app.route('/api/research/vehicle-makes', methods=['GET', 'POST'])
 def vehicle_makes():
@@ -182,17 +242,35 @@ def vehicle_makes():
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.vehicle_makes_analysis(filters))
 
+@app.route('/api/research/stream/vehicle-makes', methods=['POST'])
+def stream_vehicle_makes():
+    """Stream vehicle makes analysis data"""
+    filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+    return StreamingAPI.stream_aggregated_data(research_questions.vehicle_makes_analysis, filters)
+
 @app.route('/api/research/injury-severity-by-age', methods=['GET', 'POST'])
 def injury_severity_by_age():
     """Eyad Ibrahim: Injury severity by age group and borough"""
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.injury_severity_by_age_analysis(filters))
 
+@app.route('/api/research/stream/injury-severity-by-age', methods=['POST'])
+def stream_injury_severity_by_age():
+    """Stream injury severity by age analysis data"""
+    filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+    return StreamingAPI.stream_aggregated_data(research_questions.injury_severity_by_age_analysis, filters)
+
 @app.route('/api/research/vehicle-positions-roles', methods=['GET', 'POST'])
 def vehicle_positions_roles():
     """Eyad Ibrahim: Vehicle positions associated with severe or fatal injuries"""
     filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
     return jsonify(research_questions.vehicle_positions_roles_analysis(filters))
+
+@app.route('/api/research/stream/vehicle-positions-roles', methods=['POST'])
+def stream_vehicle_positions_roles():
+    """Stream vehicle positions roles analysis data"""
+    filters = request.get_json().get('filters', {}) if request.method == 'POST' else {}
+    return StreamingAPI.stream_aggregated_data(research_questions.vehicle_positions_roles_analysis, filters)
 
 # Dashboard Data API
 @app.route('/api/dashboard/charts', methods=['POST'])

@@ -11,253 +11,242 @@ from query_engine import QueryEngine
 class ResearchQuestions:
     """Handles all research question computations"""
     
+    # Column name mapping from old parquet format to database format
+    COLUMN_MAP = {
+        'NUMBER OF PERSONS INJURED': 'number_persons_injured',
+        'NUMBER OF PERSONS KILLED': 'number_persons_killed',
+        'NUMBER OF PEDESTRIANS INJURED': 'number_ped_injured',
+        'NUMBER OF PEDESTRIANS KILLED': 'number_ped_killed',
+        'NUMBER OF CYCLIST INJURED': 'number_cyclist_injured',
+        'NUMBER OF CYCLIST KILLED': 'number_cyclist_killed',
+        'NUMBER OF MOTORIST INJURED': 'number_motorist_injured',
+        'NUMBER OF MOTORIST KILLED': 'number_motorist_killed',
+        'DAY OF WEEK': 'day_of_week',
+        'DAY_OF_WEEK': 'day_of_week',
+        'CRASH DATE': 'crash_date',
+        'CRASH_DATETIME': 'crash_datetime',
+        'BOROUGH': 'borough',
+        'VEHICLE TYPE CODE 1': 'vehicle_type_code1',
+        'VEHICLE TYPE CODE 2': 'vehicle_type_code2',
+        'CONTRIBUTING FACTOR VEHICLE 1': 'contributing_factor_v1',
+        'CONTRIBUTING FACTOR VEHICLE 2': 'contributing_factor_v2',
+        'PERSON_SEX': 'person_sex',
+        'PERSON_AGE': 'person_age',
+        'PERSON_INJURY': 'person_injury',
+        'HOUR_OF_DAY': 'hour_of_day',
+        'TIME_BUCKET': 'time_bucket',
+    }
+    
     def __init__(self, data_loader: DataLoader, query_engine: QueryEngine):
         self.data_loader = data_loader
         self.query_engine = query_engine
     
+    def _get_column_name(self, old_name: str, df: pd.DataFrame) -> Optional[str]:
+        """Get the correct database column name, checking if it exists in the dataframe"""
+        # Try direct mapping first
+        db_name = self.COLUMN_MAP.get(old_name, old_name.lower().replace(' ', '_'))
+        
+        # Check if column exists in dataframe
+        if db_name in df.columns:
+            return db_name
+        
+        # Try to find a similar column (case-insensitive)
+        for col in df.columns:
+            if col.lower() == db_name.lower() or col.lower() == old_name.lower().replace(' ', '_'):
+                return col
+        
+        return None
+    
     def _get_filtered_data(self, filters: Dict[str, Any]) -> pd.DataFrame:
-        """Get filtered data based on filters"""
-        return self.query_engine.apply_filters(filters)
+        """Get filtered data based on filters - USE SPARINGLY, prefer SQL aggregation"""
+        return self.query_engine.apply_filters(filters, limit=10000)  # Reduced limit
     
     def day_of_week_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Hamza: How does the frequency and severity of motor vehicle collisions 
         vary across different days of the week in NYC?
+        Uses SQL aggregation for memory efficiency
         """
         filters = filters or {}
-        df = self._get_filtered_data(filters)
+        
+        # Use SQL aggregation instead of loading all data
+        aggregations = {
+            'collision_id': 'COUNT',
+            'number_persons_injured': 'SUM',
+            'number_persons_killed': 'SUM',
+            'number_ped_injured': 'SUM',
+            'number_ped_killed': 'SUM'
+        }
+        
+        # Aggregate by day_of_week using SQL
+        df = self.query_engine.aggregate_by_group(
+            filters=filters,
+            group_by_columns=['day_of_week'],
+            aggregations=aggregations
+        )
         
         if df.empty:
             return {'success': False, 'message': 'No data available'}
         
-        # Try to find day of week column
-        day_column = None
-        for col in ['DAY OF WEEK', 'Day of Week', 'day_of_week', 'DAY_OF_WEEK', 'WEEKDAY', 'Weekday']:
-            if col in df.columns:
-                day_column = col
-                break
+        # Rename columns for consistency
+        df = df.rename(columns={
+            'collision_id': 'total_collisions',
+            'number_persons_injured': 'total_injured',
+            'number_persons_killed': 'total_killed'
+        })
         
-        # If no day column, try to extract from date
-        if day_column is None:
-            date_columns = ['CRASH DATE', 'Crash Date', 'DATE', 'Date']
-            for col in date_columns:
-                if col in df.columns:
-                    try:
-                        df['DAY_OF_WEEK'] = pd.to_datetime(df[col]).dt.day_name()
-                        day_column = 'DAY_OF_WEEK'
-                        break
-                    except:
-                        pass
-        
-        if day_column is None:
-            return {'success': False, 'message': 'Day of week data not available'}
-        
-        # Group by day of week
-        day_order = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-        day_stats = df.groupby(day_column).agg({
-            'NUMBER OF PERSONS INJURED': 'sum',
-            'NUMBER OF PERSONS KILLED': 'sum',
-            'NUMBER OF PEDESTRIANS INJURED': 'sum',
-            'NUMBER OF PEDESTRIANS KILLED': 'sum'
-        }).reset_index()
-        
-        # Calculate totals
-        day_stats['total_collisions'] = df.groupby(day_column).size().values
-        day_stats['total_injured'] = day_stats.get('NUMBER OF PERSONS INJURED', 0)
-        day_stats['total_killed'] = day_stats.get('NUMBER OF PERSONS KILLED', 0)
+        # Fill missing values
+        df['total_collisions'] = df['total_collisions'].fillna(0).astype(int)
+        df['total_injured'] = df['total_injured'].fillna(0).astype(int)
+        df['total_killed'] = df['total_killed'].fillna(0).astype(int)
         
         # Sort by day order
-        day_stats['day_order'] = day_stats[day_column].map({day: i for i, day in enumerate(day_order)})
-        day_stats = day_stats.sort_values('day_order')
+        day_order = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+        df['day_order'] = df['day_of_week'].map({day: i for i, day in enumerate(day_order)})
+        df = df.sort_values('day_order')
         
         return {
             'success': True,
-            'data': day_stats[[day_column, 'total_collisions', 'total_injured', 'total_killed']].to_dict('records')
+            'data': df[['day_of_week', 'total_collisions', 'total_injured', 'total_killed']].to_dict('records')
         }
     
     def severity_over_years(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Hamza: How has the severity of motor vehicle collisions changed over the years in NYC?
+        Uses SQL aggregation for memory efficiency
         """
         filters = filters or {}
-        df = self._get_filtered_data(filters)
+        
+        # Use SQL aggregation with year extraction
+        aggregations = {
+            'collision_id': 'COUNT',
+            'number_persons_injured': 'SUM',
+            'number_persons_killed': 'SUM',
+            'number_ped_injured': 'SUM',
+            'number_ped_killed': 'SUM'
+        }
+        
+        # Aggregate by year extracted from crash_date
+        db = self.query_engine.data_loader.get_db_connection()
+        if db is None:
+            return {'success': False, 'message': 'Database not connected'}
+        
+        where_clause, params = self.query_engine._build_where_clause(filters)
+        
+        query = f"""
+            SELECT 
+                EXTRACT(YEAR FROM crash_date) as year,
+                COUNT(collision_id) as total_collisions,
+                SUM(number_persons_injured) as total_injured,
+                SUM(number_persons_killed) as total_killed,
+                SUM(number_ped_injured) as ped_injured,
+                SUM(number_ped_killed) as ped_killed
+            FROM collisions
+            WHERE {where_clause} AND crash_date IS NOT NULL
+            GROUP BY EXTRACT(YEAR FROM crash_date)
+            ORDER BY year
+        """
+        
+        df = self.query_engine._execute_query(query, params)
         
         if df.empty:
             return {'success': False, 'message': 'No data available'}
         
-        # Get year column
-        year_column = None
-        for col in ['YEAR', 'Year', 'year', 'CRASH YEAR', 'Crash Year']:
-            if col in df.columns:
-                year_column = col
-                break
-        
-        if year_column is None:
-            return {'success': False, 'message': 'Year data not available'}
-        
-        # Group by year
-        year_stats = df.groupby(year_column).agg({
-            'NUMBER OF PERSONS INJURED': 'sum',
-            'NUMBER OF PERSONS KILLED': 'sum',
-            'NUMBER OF PEDESTRIANS INJURED': 'sum',
-            'NUMBER OF PEDESTRIANS KILLED': 'sum'
-        }).reset_index()
-        
-        year_stats['total_collisions'] = df.groupby(year_column).size().values
-        year_stats = year_stats.sort_values(year_column)
+        # Convert year to int and fill missing values
+        df['year'] = df['year'].astype(int)
+        df = df.fillna(0)
         
         return {
             'success': True,
-            'data': year_stats.to_dict('records')
+            'data': df.to_dict('records')
         }
     
     def traffic_control_devices_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Amr: How do traffic control devices impact collision outcomes?
+        Uses SQL aggregation - uses contributing_factor_v1 as proxy for traffic control
         """
         filters = filters or {}
-        df = self._get_filtered_data(filters)
+        
+        # Use contributing_factor_v1 as proxy (traffic control column doesn't exist in dataset)
+        where_clause, params = self.query_engine._build_where_clause(filters)
+        
+        query = f"""
+            SELECT 
+                contributing_factor_v1 as traffic_control,
+                COUNT(collision_id) as total_collisions,
+                SUM(number_persons_injured) as number_persons_injured,
+                SUM(number_persons_killed) as number_persons_killed
+            FROM collisions
+            WHERE {where_clause} AND contributing_factor_v1 IS NOT NULL 
+                AND contributing_factor_v1 NOT IN ('Unspecified', 'unspecified', '', '-')
+            GROUP BY contributing_factor_v1
+            HAVING COUNT(collision_id) > 0
+            ORDER BY total_collisions DESC
+            LIMIT 20
+        """
+        
+        df = self.query_engine._execute_query(query, params)
         
         if df.empty:
-            return {'success': False, 'message': 'No data available'}
+            return {'success': False, 'message': 'Traffic control data not available'}
         
-        # Find traffic control column (may not exist, return sample data structure)
-        tc_column = None
-        for col in ['TRAFFIC CONTROL', 'Traffic Control', 'traffic_control', 'TRAFFIC_CONTROL', 'CONTRIBUTING FACTOR VEHICLE 1']:
-            if col in df.columns:
-                tc_column = col
-                break
-        
-        if tc_column is None:
-            # Use contributing factor as proxy if traffic control doesn't exist
-            tc_column = 'CONTRIBUTING FACTOR VEHICLE 1'
-            if tc_column not in df.columns:
-                return {'success': False, 'message': 'Traffic control data not available'}
-        
-        # Group by traffic control device
-        tc_stats = df.groupby(tc_column).agg({
-            'NUMBER OF PERSONS INJURED': 'sum',
-            'NUMBER OF PERSONS KILLED': 'sum'
-        }).reset_index()
-        
-        tc_stats['total_collisions'] = df.groupby(tc_column).size().values
-        tc_stats['injury_rate'] = (tc_stats['NUMBER OF PERSONS INJURED'] / tc_stats['total_collisions'] * 100).round(2)
-        tc_stats['fatality_rate'] = (tc_stats['NUMBER OF PERSONS KILLED'] / tc_stats['total_collisions'] * 100).round(2)
-        
-        tc_stats = tc_stats.sort_values('injury_rate', ascending=False)
+        df = df.fillna(0)
+        df['injury_rate'] = (df['number_persons_injured'] / df['total_collisions'] * 100).round(2)
+        df['fatality_rate'] = (df['number_persons_killed'] / df['total_collisions'] * 100).round(2)
         
         return {
             'success': True,
-            'data': tc_stats.to_dict('records')
+            'data': df.to_dict('records')
         }
     
     def contributing_factors_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
-        Amr: How do contributing factors (driver inattention, following too closely, failure to yield, etc.) 
-        relate to collision severity and injury outcomes across different vehicle types in NYC?
+        Amr: How do contributing factors relate to collision severity across different vehicle types?
+        Uses SQL aggregation for memory efficiency
         """
         filters = filters or {}
-        df = self._get_filtered_data(filters)
+        
+        where_clause, params = self.query_engine._build_where_clause(filters)
+        
+        query = f"""
+            SELECT 
+                contributing_factor_v1 as factor_category,
+                COALESCE(vehicle_type_code1, 'Unknown') as vehicle_category,
+                COUNT(collision_id) as total_incidents,
+                SUM(number_persons_injured) as number_persons_injured,
+                SUM(number_persons_killed) as number_persons_killed
+            FROM collisions
+            WHERE {where_clause} 
+                AND contributing_factor_v1 IS NOT NULL 
+                AND contributing_factor_v1 NOT IN ('Unspecified', 'unspecified', '', '-', 'None')
+            GROUP BY contributing_factor_v1, COALESCE(vehicle_type_code1, 'Unknown')
+            HAVING COUNT(collision_id) > 0
+            ORDER BY total_incidents DESC
+            LIMIT 50
+        """
+        
+        df = self.query_engine._execute_query(query, params)
         
         if df.empty:
-            return {'success': False, 'message': 'No data available'}
+            return {'success': False, 'message': 'Contributing factor data not available'}
         
-        # Find contributing factor and vehicle type columns
-        contributing_factor_column = None
-        for col in ['CONTRIBUTING FACTOR VEHICLE 1', 'CONTRIBUTING FACTOR VEHICLE 2', 
-                    'CONTRIBUTING FACTOR VEHICLE 1', 'Contributing Factor Vehicle 1']:
-            if col in df.columns:
-                contributing_factor_column = col
-                break
+        df = df.fillna(0)
+        df['injury_rate'] = (df['number_persons_injured'] / df['total_incidents'] * 100).round(2)
+        df['fatality_rate'] = (df['number_persons_killed'] / df['total_incidents'] * 100).round(2)
         
-        vehicle_type_column = None
-        for col in ['VEHICLE TYPE CODE 1', 'VEHICLE TYPE CODE 2', 'Vehicle Type Code 1']:
-            if col in df.columns:
-                vehicle_type_column = col
-                break
-        
-        if contributing_factor_column is None:
-            return {
-                'success': False,
-                'message': 'Contributing factor data not available'
-            }
-        
-        # Clean contributing factors - filter out unspecified/unclear values
-        df_filtered = df[df[contributing_factor_column].notna()].copy()
-        df_filtered = df_filtered[~df_filtered[contributing_factor_column].isin([
-            'unspecified', 'Unspecified', 'UNSPECIFIED', '-', 'nan', ''
-        ])]
-        
-        if df_filtered.empty:
-            return {'success': False, 'message': 'No valid contributing factor data available'}
-        
-        # Categorize contributing factors - keep top categories, group others
-        top_factors = df_filtered[contributing_factor_column].value_counts().head(10).index.tolist()
-        df_filtered['FACTOR_CATEGORY'] = df_filtered[contributing_factor_column].apply(
-            lambda x: x if x in top_factors else 'Other'
-        )
-        
-        # Handle vehicle types if available
-        if vehicle_type_column:
-            # Get top vehicle types
-            top_vehicle_types = df_filtered[vehicle_type_column].value_counts().head(8).index.tolist()
-            df_filtered['VEHICLE_CATEGORY'] = df_filtered[vehicle_type_column].apply(
-                lambda x: x if pd.notna(x) and x in top_vehicle_types else 'Other/Unknown'
-            )
-            group_by_cols = ['FACTOR_CATEGORY', 'VEHICLE_CATEGORY']
-        else:
-            df_filtered['VEHICLE_CATEGORY'] = 'All Vehicles'
-            group_by_cols = ['FACTOR_CATEGORY']
-        
-        # Ensure required columns exist
-        required_cols = ['NUMBER OF PERSONS INJURED', 'NUMBER OF PERSONS KILLED']
-        missing_cols = [col for col in required_cols if col not in df_filtered.columns]
-        if missing_cols:
-            return {'success': False, 'message': f'Required columns missing: {", ".join(missing_cols)}'}
-        
-        # Group by contributing factor and vehicle type
-        try:
-            grouped = df_filtered.groupby(group_by_cols).agg({
-                'NUMBER OF PERSONS INJURED': 'sum',
-                'NUMBER OF PERSONS KILLED': 'sum'
-            }).reset_index()
-            
-            # Get total incidents count per group
-            incident_counts = df_filtered.groupby(group_by_cols).size().reset_index(name='total_incidents')
-            grouped = grouped.merge(incident_counts, on=group_by_cols, how='left')
-        except Exception as e:
-            return {'success': False, 'message': f'Error grouping data: {str(e)}'}
-        
-        # Calculate rates with division by zero protection
-        grouped['injury_rate'] = grouped.apply(
-            lambda row: round((row['NUMBER OF PERSONS INJURED'] / row['total_incidents'] * 100), 2) if row['total_incidents'] > 0 else 0.0,
-            axis=1
-        )
-        grouped['fatality_rate'] = grouped.apply(
-            lambda row: round((row['NUMBER OF PERSONS KILLED'] / row['total_incidents'] * 100), 2) if row['total_incidents'] > 0 else 0.0,
-            axis=1
-        )
-        
-        # Replace any remaining NaN values
-        grouped = grouped.fillna(0)
-        
-        # Convert to records, ensuring no NaN values
-        records = []
-        for _, row in grouped.iterrows():
-            record = {
-                'FACTOR_CATEGORY': str(row['FACTOR_CATEGORY']) if pd.notna(row['FACTOR_CATEGORY']) else 'Unknown',
-                'VEHICLE_CATEGORY': str(row['VEHICLE_CATEGORY']) if pd.notna(row['VEHICLE_CATEGORY']) else 'Unknown',
-                'total_incidents': int(row['total_incidents']) if pd.notna(row['total_incidents']) else 0,
-                'NUMBER OF PERSONS INJURED': int(row['NUMBER OF PERSONS INJURED']) if pd.notna(row['NUMBER OF PERSONS INJURED']) else 0,
-                'NUMBER OF PERSONS KILLED': int(row['NUMBER OF PERSONS KILLED']) if pd.notna(row['NUMBER OF PERSONS KILLED']) else 0,
-                'injury_rate': float(row['injury_rate']) if pd.notna(row['injury_rate']) else 0.0,
-                'fatality_rate': float(row['fatality_rate']) if pd.notna(row['fatality_rate']) else 0.0,
-            }
-            records.append(record)
+        # Rename columns for frontend compatibility
+        df = df.rename(columns={
+            'factor_category': 'FACTOR_CATEGORY',
+            'vehicle_category': 'VEHICLE_CATEGORY',
+            'total_incidents': 'total_incidents',
+            'number_persons_injured': 'NUMBER OF PERSONS INJURED',
+            'number_persons_killed': 'NUMBER OF PERSONS KILLED'
+        })
         
         return {
             'success': True,
-            'data': records
+            'data': df.to_dict('records')
         }
     
     def safety_equipment_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
@@ -385,56 +374,66 @@ class ResearchQuestions:
     def time_of_day_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Eyad Hussein: Does time of day significantly affect frequency or severity of collisions?
+        Uses SQL aggregation for memory efficiency
         """
         filters = filters or {}
-        df = self._get_filtered_data(filters)
+        
+        # Use SQL aggregation with time period categorization
+        where_clause, params = self.query_engine._build_where_clause(filters)
+        
+        query = f"""
+            SELECT 
+                time_period,
+                total_collisions,
+                number_persons_injured,
+                number_persons_killed
+            FROM (
+                SELECT 
+                    CASE 
+                        WHEN hour_of_day >= 5 AND hour_of_day < 12 THEN 'Morning'
+                        WHEN hour_of_day >= 12 AND hour_of_day < 17 THEN 'Afternoon'
+                        WHEN hour_of_day >= 17 AND hour_of_day < 22 THEN 'Evening'
+                        ELSE 'Night'
+                    END as time_period,
+                    COUNT(collision_id) as total_collisions,
+                    SUM(number_persons_injured) as number_persons_injured,
+                    SUM(number_persons_killed) as number_persons_killed
+                FROM collisions
+                WHERE {where_clause} AND hour_of_day IS NOT NULL
+                GROUP BY 
+                    CASE 
+                        WHEN hour_of_day >= 5 AND hour_of_day < 12 THEN 'Morning'
+                        WHEN hour_of_day >= 12 AND hour_of_day < 17 THEN 'Afternoon'
+                        WHEN hour_of_day >= 17 AND hour_of_day < 22 THEN 'Evening'
+                        ELSE 'Night'
+                    END
+            ) subquery
+            ORDER BY 
+                CASE 
+                    WHEN time_period = 'Morning' THEN 1
+                    WHEN time_period = 'Afternoon' THEN 2
+                    WHEN time_period = 'Evening' THEN 3
+                    ELSE 4
+                END
+        """
+        
+        df = self.query_engine._execute_query(query, params)
         
         if df.empty:
             return {'success': False, 'message': 'No data available'}
         
-        # Find time column - prefer HOUR_OF_DAY if available, otherwise use CRASH TIME
-        time_column = None
-        hour_column = None
-        for col in ['HOUR_OF_DAY', 'HOUR OF DAY', 'hour_of_day']:
-            if col in df.columns:
-                hour_column = col
-                break
+        df = df.fillna(0)
         
-        if hour_column:
-            # Use hour column directly
-            df['TIME_PERIOD'] = df[hour_column].apply(self._categorize_time)
-        else:
-            # Try to parse from CRASH TIME
-            for col in ['CRASH TIME', 'Crash Time', 'TIME', 'Time', 'TIME OF DAY', 'Time of Day']:
-                if col in df.columns:
-                    time_column = col
-                    break
-            
-            # Categorize time into periods
-            if time_column:
-                try:
-                    df['TIME_PERIOD'] = pd.to_datetime(df[time_column], format='%H:%M', errors='coerce').dt.hour
-                    df['TIME_PERIOD'] = df['TIME_PERIOD'].apply(self._categorize_time)
-                except:
-                    df['TIME_PERIOD'] = 'Unknown'
-            else:
-                df['TIME_PERIOD'] = 'Unknown'
-        
-        # Group by time period
-        time_stats = df.groupby('TIME_PERIOD').agg({
-            'NUMBER OF PERSONS INJURED': 'sum',
-            'NUMBER OF PERSONS KILLED': 'sum'
-        }).reset_index()
-        
-        time_stats['total_collisions'] = df.groupby('TIME_PERIOD').size().values
-        
-        period_order = ['Morning', 'Afternoon', 'Evening', 'Night']
-        time_stats['period_order'] = time_stats['TIME_PERIOD'].map({p: i for i, p in enumerate(period_order)})
-        time_stats = time_stats.sort_values('period_order')
+        # Rename for frontend compatibility
+        df = df.rename(columns={
+            'time_period': 'TIME_PERIOD',
+            'number_persons_injured': 'NUMBER OF PERSONS INJURED',
+            'number_persons_killed': 'NUMBER OF PERSONS KILLED'
+        })
         
         return {
             'success': True,
-            'data': time_stats[['TIME_PERIOD', 'total_collisions', 'NUMBER OF PERSONS INJURED', 'NUMBER OF PERSONS KILLED']].to_dict('records')
+            'data': df.to_dict('records')
         }
     
     def _categorize_time(self, hour: float) -> str:
@@ -454,147 +453,162 @@ class ResearchQuestions:
     def borough_locations_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Eyad Hussein: Are collisions more likely in certain boroughs or locations?
+        Uses SQL aggregation for memory efficiency
         """
         filters = filters or {}
-        df = self._get_filtered_data(filters)
+        
+        # Use SQL aggregation
+        aggregations = {
+            'collision_id': 'COUNT',
+            'number_persons_injured': 'SUM',
+            'number_persons_killed': 'SUM'
+        }
+        
+        df = self.query_engine.aggregate_by_group(
+            filters=filters,
+            group_by_columns=['borough'],
+            aggregations=aggregations
+        )
         
         if df.empty:
             return {'success': False, 'message': 'No data available'}
         
-        # Find borough column
-        borough_column = None
-        for col in ['BOROUGH', 'Borough', 'borough']:
-            if col in df.columns:
-                borough_column = col
-                break
+        # Rename and calculate rates
+        df = df.rename(columns={'collision_id': 'total_collisions'})
+        total_all = df['total_collisions'].sum()
+        df['collision_rate'] = (df['total_collisions'] / total_all * 100).round(2) if total_all > 0 else 0
         
-        if borough_column is None:
-            return {'success': False, 'message': 'Borough data not available'}
-        
-        # Group by borough
-        borough_stats = df.groupby(borough_column).agg({
-            'NUMBER OF PERSONS INJURED': 'sum',
-            'NUMBER OF PERSONS KILLED': 'sum'
-        }).reset_index()
-        
-        borough_stats['total_collisions'] = df.groupby(borough_column).size().values
-        borough_stats['collision_rate'] = (borough_stats['total_collisions'] / len(df) * 100).round(2)
-        
-        borough_stats = borough_stats.sort_values('total_collisions', ascending=False)
+        df = df.fillna(0).sort_values('total_collisions', ascending=False)
         
         return {
             'success': True,
-            'data': borough_stats.to_dict('records')
+            'data': df.to_dict('records')
         }
     
     def driver_gender_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Aly Hussam: Is there a significant difference between male and female drivers?
+        Uses SQL aggregation for memory efficiency
         """
         filters = filters or {}
-        df = self._get_filtered_data(filters)
+        
+        # Use SQL aggregation
+        aggregations = {
+            'collision_id': 'COUNT',
+            'number_persons_injured': 'SUM',
+            'number_persons_killed': 'SUM'
+        }
+        
+        df = self.query_engine.aggregate_by_group(
+            filters=filters,
+            group_by_columns=['person_sex'],
+            aggregations=aggregations
+        )
         
         if df.empty:
-            return {'success': False, 'message': 'No data available'}
-        
-        # Find gender column
-        gender_column = None
-        for col in ['PERSON_SEX', 'PERSON SEX', 'DRIVER GENDER', 'Driver Gender', 'driver_gender', 'GENDER', 'Gender', 'Sex', 'sex']:
-            if col in df.columns:
-                gender_column = col
-                break
-        
-        if gender_column is None:
             return {'success': False, 'message': 'Driver gender data not available'}
         
-        # Group by gender
-        gender_stats = df.groupby(gender_column).agg({
-            'NUMBER OF PERSONS INJURED': 'sum',
-            'NUMBER OF PERSONS KILLED': 'sum'
-        }).reset_index()
+        # Rename and calculate percentages
+        df = df.rename(columns={'collision_id': 'total_collisions'})
+        total_all = df['total_collisions'].sum()
+        df['percentage'] = (df['total_collisions'] / total_all * 100).round(2) if total_all > 0 else 0
         
-        gender_stats['total_collisions'] = df.groupby(gender_column).size().values
-        gender_stats['percentage'] = (gender_stats['total_collisions'] / len(df) * 100).round(2)
+        df = df.fillna(0).sort_values('total_collisions', ascending=False)
         
         return {
             'success': True,
-            'data': gender_stats.to_dict('records')
+            'data': df.to_dict('records')
         }
     
     def vehicle_makes_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Aly Hussam: Which vehicle makes are most frequently involved in collisions?
+        Uses SQL aggregation - uses vehicle_type_code1 (no make column in dataset)
         """
         filters = filters or {}
-        df = self._get_filtered_data(filters)
+        
+        where_clause, params = self.query_engine._build_where_clause(filters)
+        
+        query = f"""
+            SELECT 
+                vehicle_type_code1 as type,
+                COUNT(collision_id) as count
+            FROM collisions
+            WHERE {where_clause} AND vehicle_type_code1 IS NOT NULL
+            GROUP BY vehicle_type_code1
+            ORDER BY count DESC
+            LIMIT 20
+        """
+        
+        df = self.query_engine._execute_query(query, params)
         
         if df.empty:
-            return {'success': False, 'message': 'No data available'}
-        
-        # Find vehicle type column (since there's no MAKE column, use VEHICLE TYPE CODE)
-        make_column = None
-        for col in ['VEHICLE TYPE CODE 1', 'VEHICLE_TYPE_CODE_1', 'VEHICLE TYPE CODE', 'VEHICLE MAKE', 'Vehicle Make', 'vehicle_make', 'MAKE', 'Make']:
-            if col in df.columns:
-                make_column = col
-                break
-        
-        if make_column is None:
             return {'success': False, 'message': 'Vehicle make data not available'}
         
-        # Group by vehicle type, get top 20
-        # Filter out NaN/None values
-        df_filtered = df[df[make_column].notna()]
-        make_stats = df_filtered.groupby(make_column).size().reset_index(name='count')
-        make_stats = make_stats.sort_values('count', ascending=False).head(20)
-        
-        # Rename column for frontend compatibility
-        make_stats = make_stats.rename(columns={make_column: 'type' if 'TYPE' in make_column.upper() else 'make'})
+        df = df.fillna(0)
         
         return {
             'success': True,
-            'data': make_stats.to_dict('records')
+            'data': df.to_dict('records')
         }
     
     def injury_severity_by_age_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Eyad Ibrahim: How does injury severity vary by age group across different boroughs?
+        Uses SQL aggregation for memory efficiency
         """
         filters = filters or {}
-        df = self._get_filtered_data(filters)
+        
+        where_clause, params = self.query_engine._build_where_clause(filters)
+        
+        query = f"""
+            SELECT 
+                borough,
+                CASE 
+                    WHEN person_age < 18 THEN 'Under 18'
+                    WHEN person_age < 30 THEN '18-29'
+                    WHEN person_age < 45 THEN '30-44'
+                    WHEN person_age < 60 THEN '45-59'
+                    WHEN person_age < 75 THEN '60-74'
+                    ELSE '75+'
+                END as age_group,
+                COUNT(collision_id) as total_collisions,
+                SUM(number_persons_injured) as number_persons_injured,
+                SUM(number_persons_killed) as number_persons_killed
+            FROM collisions
+            WHERE {where_clause} 
+                AND person_age IS NOT NULL 
+                AND borough IS NOT NULL
+                AND LOWER(borough) != 'unknown'
+            GROUP BY borough, 
+                CASE 
+                    WHEN person_age < 18 THEN 'Under 18'
+                    WHEN person_age < 30 THEN '18-29'
+                    WHEN person_age < 45 THEN '30-44'
+                    WHEN person_age < 60 THEN '45-59'
+                    WHEN person_age < 75 THEN '60-74'
+                    ELSE '75+'
+                END
+            ORDER BY borough, age_group
+        """
+        
+        df = self.query_engine._execute_query(query, params)
         
         if df.empty:
-            return {'success': False, 'message': 'No data available'}
-        
-        # Find age and borough columns
-        age_column = None
-        for col in ['PERSON_AGE', 'PERSON AGE', 'AGE', 'Age', 'age']:
-            if col in df.columns:
-                age_column = col
-                break
-        
-        borough_column = None
-        for col in ['BOROUGH', 'Borough', 'borough']:
-            if col in df.columns:
-                borough_column = col
-                break
-        
-        if age_column is None or borough_column is None:
             return {'success': False, 'message': 'Age or borough data not available'}
         
-        # Categorize age
-        df['AGE_GROUP'] = df[age_column].apply(self._categorize_age)
+        df = df.fillna(0)
         
-        # Group by age group and borough
-        age_borough_stats = df.groupby([borough_column, 'AGE_GROUP']).agg({
-            'NUMBER OF PERSONS INJURED': 'sum',
-            'NUMBER OF PERSONS KILLED': 'sum'
-        }).reset_index()
-        
-        age_borough_stats['total_collisions'] = df.groupby([borough_column, 'AGE_GROUP']).size().values
+        # Rename for frontend compatibility
+        df = df.rename(columns={
+            'age_group': 'AGE_GROUP',
+            'number_persons_injured': 'NUMBER OF PERSONS INJURED',
+            'number_persons_killed': 'NUMBER OF PERSONS KILLED'
+        })
         
         return {
             'success': True,
-            'data': age_borough_stats.to_dict('records')
+            'data': df.to_dict('records')
         }
     
     def _categorize_age(self, age: float) -> str:
@@ -618,78 +632,47 @@ class ResearchQuestions:
     def vehicle_positions_roles_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Eyad Ibrahim: What vehicle positions are most associated with severe or fatal injuries?
+        Uses SQL aggregation for memory efficiency
         """
         filters = filters or {}
-        df = self._get_filtered_data(filters)
+        
+        where_clause, params = self.query_engine._build_where_clause(filters)
+        
+        query = f"""
+            SELECT 
+                position_in_vehicle as position,
+                COUNT(collision_id) as total_collisions,
+                SUM(number_persons_injured) as number_persons_injured,
+                SUM(number_persons_killed) as number_persons_killed
+            FROM collisions
+            WHERE {where_clause} 
+                AND position_in_vehicle IS NOT NULL
+                AND LOWER(position_in_vehicle) NOT IN ('unknown', 'no_person', 'does not apply', '-', '', 'none')
+            GROUP BY position_in_vehicle
+            HAVING COUNT(collision_id) > 0
+            ORDER BY SUM(number_persons_killed) DESC, COUNT(collision_id) DESC
+            LIMIT 20
+        """
+        
+        df = self.query_engine._execute_query(query, params)
         
         if df.empty:
-            return {'success': False, 'message': 'No data available'}
-        
-        # Find position column
-        position_column = None
-        for col in ['POSITION_IN_VEHICLE', 'POSITION IN VEHICLE', 'VEHICLE POSITION', 'Vehicle Position', 'vehicle_position', 'POSITION', 'Position', 'VEHICLE POSITION CODE 1', 'VEHICLE POSITION CODE 2']:
-            if col in df.columns:
-                position_column = col
-                break
-        
-        if position_column is None:
             return {'success': False, 'message': 'Vehicle position data not available'}
         
-        # Convert categorical to string if needed to avoid issues
-        if pd.api.types.is_categorical_dtype(df[position_column]):
-            df[position_column] = df[position_column].astype(str)
+        df = df.fillna(0)
         
-        # Filter out NaN/None/Unknown values
-        df_filtered = df[df[position_column].notna()].copy()
-        df_filtered = df_filtered[~df_filtered[position_column].isin(['Unknown', 'UNKNOWN', 'unknown', '-', 'nan', '', 'None', 'NONE'])]
+        # Calculate rates
+        df['severity_rate'] = (df['number_persons_killed'] / df['total_collisions'] * 100).round(2)
+        df['injury_rate'] = ((df['number_persons_injured'] + df['number_persons_killed']) / df['total_collisions'] * 100).round(2)
         
-        if df_filtered.empty:
-            return {'success': False, 'message': 'No valid vehicle position data available'}
-        
-        # Group by vehicle position
-        position_stats = df_filtered.groupby(position_column).agg({
-            'NUMBER OF PERSONS INJURED': 'sum',
-            'NUMBER OF PERSONS KILLED': 'sum'
-        }).reset_index()
-        
-        position_stats['total_collisions'] = df_filtered.groupby(position_column).size().values
-        
-        # Calculate rates with division by zero protection
-        position_stats['severity_rate'] = position_stats.apply(
-            lambda row: round((row['NUMBER OF PERSONS KILLED'] / row['total_collisions'] * 100), 2) if row['total_collisions'] > 0 else 0.0,
-            axis=1
-        )
-        position_stats['injury_rate'] = position_stats.apply(
-            lambda row: round(((row['NUMBER OF PERSONS INJURED'] + row['NUMBER OF PERSONS KILLED']) / row['total_collisions'] * 100), 2) if row['total_collisions'] > 0 else 0.0,
-            axis=1
-        )
-        
-        # Replace any NaN values with 0 (convert to regular columns first if categorical)
-        for col in position_stats.columns:
-            if pd.api.types.is_categorical_dtype(position_stats[col]):
-                position_stats[col] = position_stats[col].astype(str)
-        position_stats = position_stats.fillna(0)
-        
-        position_stats = position_stats.sort_values('severity_rate', ascending=False)
-        
-        # Rename position column for consistency
-        position_stats = position_stats.rename(columns={position_column: 'position'})
-        
-        # Convert to records, ensuring no NaN values
-        records = []
-        for _, row in position_stats.iterrows():
-            record = {
-                'position': str(row['position']) if pd.notna(row['position']) else 'Unknown',
-                'total_collisions': int(row['total_collisions']) if pd.notna(row['total_collisions']) else 0,
-                'NUMBER OF PERSONS INJURED': int(row['NUMBER OF PERSONS INJURED']) if pd.notna(row['NUMBER OF PERSONS INJURED']) else 0,
-                'NUMBER OF PERSONS KILLED': int(row['NUMBER OF PERSONS KILLED']) if pd.notna(row['NUMBER OF PERSONS KILLED']) else 0,
-                'severity_rate': float(row['severity_rate']) if pd.notna(row['severity_rate']) else 0.0,
-                'injury_rate': float(row['injury_rate']) if pd.notna(row['injury_rate']) else 0.0,
-            }
-            records.append(record)
+        # Rename for frontend compatibility
+        df = df.rename(columns={
+            'number_persons_injured': 'NUMBER OF PERSONS INJURED',
+            'number_persons_killed': 'NUMBER OF PERSONS KILLED'
+        })
         
         return {
             'success': True,
-            'vehicle_positions': records
+            'vehicle_positions': df.to_dict('records')
         }
 
