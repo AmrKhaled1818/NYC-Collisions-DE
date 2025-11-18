@@ -13,7 +13,6 @@ interface TrafficControlDevicesChartProps {
   data: TrafficControlData[];
 }
 
-// Gradient from red to yellow through orange
 const colors = [ 'rgb(25, 155, 225)'];
 
 export default function TrafficControlDevicesChart({ data }: TrafficControlDevicesChartProps) {
@@ -35,6 +34,8 @@ export default function TrafficControlDevicesChart({ data }: TrafficControlDevic
     .filter((item) => item.device && item.device !== 'Unknown' && item.device !== '')
     .slice(0, 10)
     .sort((a, b) => b.injuryRate - a.injuryRate);
+
+    
 
   return (
     <ResponsiveContainer width="100%" height={300}>
