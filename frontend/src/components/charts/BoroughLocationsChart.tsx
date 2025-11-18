@@ -1,6 +1,4 @@
-import { useEffect } from 'react';
-import { MapContainer, TileLayer, GeoJSON, useMap } from 'react-leaflet';
-import L from 'leaflet';
+import { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts';
 
 interface BoroughData {
   BOROUGH?: string;
@@ -16,140 +14,55 @@ interface BoroughLocationsChartProps {
   data: BoroughData[];
 }
 
-// NYC Borough GeoJSON data (simplified coordinates)
-const nycBoroughsGeoJSON = {
-  type: 'FeatureCollection',
-  features: [
-    {
-      type: 'Feature',
-      properties: { name: 'Manhattan', borough: 'MANHATTAN' },
-      geometry: {
-        type: 'Polygon',
-        coordinates: [[
-          [-74.0479, 40.6829],
-          [-73.9389, 40.6829],
-          [-73.9389, 40.8820],
-          [-74.0479, 40.8820],
-          [-74.0479, 40.6829]
-        ]]
-      }
-    },
-    {
-      type: 'Feature',
-      properties: { name: 'Brooklyn', borough: 'BROOKLYN' },
-      geometry: {
-        type: 'Polygon',
-        coordinates: [[
-          [-74.0421, 40.5707],
-          [-73.8334, 40.5707],
-          [-73.8334, 40.7394],
-          [-74.0421, 40.7394],
-          [-74.0421, 40.5707]
-        ]]
-      }
-    },
-    {
-      type: 'Feature',
-      properties: { name: 'Queens', borough: 'QUEENS' },
-      geometry: {
-        type: 'Polygon',
-        coordinates: [[
-          [-73.9626, 40.5431],
-          [-73.7004, 40.5431],
-          [-73.7004, 40.8006],
-          [-73.9626, 40.8006],
-          [-73.9626, 40.5431]
-        ]]
-      }
-    },
-    {
-      type: 'Feature',
-      properties: { name: 'Bronx', borough: 'BRONX' },
-      geometry: {
-        type: 'Polygon',
-        coordinates: [[
-          [-73.9339, 40.7855],
-          [-73.7658, 40.7855],
-          [-73.7658, 40.9176],
-          [-73.9339, 40.9176],
-          [-73.9339, 40.7855]
-        ]]
-      }
-    },
-    {
-      type: 'Feature',
-      properties: { name: 'Staten Island', borough: 'STATEN ISLAND' },
-      geometry: {
-        type: 'Polygon',
-        coordinates: [[
-          [-74.2572, 40.4774],
-          [-74.0421, 40.4774],
-          [-74.0421, 40.6515],
-          [-74.2572, 40.6515],
-          [-74.2572, 40.4774]
-        ]]
-      }
-    }
-  ]
+const boroughNames: { [key: string]: string } = {
+  'MANHATTAN': 'Manhattan',
+  'BROOKLYN': 'Brooklyn',
+  'QUEENS': 'Queens',
+  'BRONX': 'Bronx',
+  'STATEN ISLAND': 'Staten Island'
 };
 
-// Component to adjust map bounds
-function MapBounds({ bounds }: { bounds: [[number, number], [number, number]] }) {
-  const map = useMap();
+// Borough positions (approximate NYC layout)
+const boroughPositions: { [key: string]: { x: number; y: number } } = {
+  'MANHATTAN': { x: 45, y: 45 },
+  'BROOKLYN': { x: 55, y: 60 },
+  'QUEENS': { x: 70, y: 50 },
+  'BRONX': { x: 50, y: 25 },
+  'STATEN ISLAND': { x: 25, y: 70 }
+};
 
-  useEffect(() => {
-    if (map) {
-      map.fitBounds(bounds, { padding: [20, 20] });
-    }
-  }, [map, bounds]);
-
-  return <></>;
-}
-
-// Component to style GeoJSON features
-function BoroughGeoJSON({ data, boroughMap, maxCollisions }: { data: any; boroughMap: Map<string, number>; maxCollisions: number }) {
-  const getColor = (collisions: number, max: number): string => {
-    if (max === 0) return '#404040';
-    const ratio = collisions / max;
-    if (ratio >= 0.8) return '#ef4444';
-    if (ratio >= 0.6) return '#f97316';
-    if (ratio >= 0.4) return '#fb923c';
-    if (ratio >= 0.2) return '#fdba74';
-    if (ratio > 0) return '#fcd34d';
-    return '#525252';
-  };
-
-  const style = (feature: any) => {
-    const borough = feature.properties.borough;
-    const collisions = boroughMap.get(borough) || 0;
-    return {
-      fillColor: getColor(collisions, maxCollisions),
-      weight: 2,
-      opacity: 1,
-      color: 'rgba(255,255,255,0.3)',
-      dashArray: '',
-      fillOpacity: 0.7
-    };
-  };
-
-  const onEachFeature = (feature: any, layer: L.Layer) => {
-    const borough = feature.properties.borough;
-    const collisions = boroughMap.get(borough) || 0;
-    const boroughName = feature.properties.name;
-    
-    layer.bindTooltip(
-      `<div style="color: white; font-weight: 600;">${boroughName}</div>
-       <div style="color: white;">Collisions: ${collisions.toLocaleString()}</div>`,
-      { 
-        permanent: false, 
-        direction: 'top',
-        className: 'custom-tooltip'
-      }
-    );
-  };
-
-  return <GeoJSON data={data} style={style} onEachFeature={onEachFeature} />;
-}
+// Smooth gradient color interpolation
+const getColor = (ratio: number): string => {
+  if (ratio <= 0) return '#525252';
+  
+  // Blue gradient colors
+  const colors = [
+    { r: 30, g: 178, b: 224 },   // Lightest blue
+    { r: 30, g: 117, b: 224 },   // Light blue
+    { r: 30, g: 95, b: 224 },    // Medium blue
+    { r: 30, g: 62, b: 224 },    // Medium-dark blue
+    { r: 36, g: 30, b: 224 },    // Dark blue
+    { r: 12, g: 23, b: 170 }     // Darkest blue
+  ];
+  
+  // Interpolate between colors for smooth gradient
+  const segment = ratio * (colors.length - 1);
+  const index = Math.floor(segment);
+  const t = segment - index;
+  
+  if (index >= colors.length - 1) {
+    return `rgb(${colors[colors.length - 1].r}, ${colors[colors.length - 1].g}, ${colors[colors.length - 1].b})`;
+  }
+  
+  const c1 = colors[index];
+  const c2 = colors[index + 1];
+  
+  const r = Math.round(c1.r + (c2.r - c1.r) * t);
+  const g = Math.round(c1.g + (c2.g - c1.g) * t);
+  const b = Math.round(c1.b + (c2.b - c1.b) * t);
+  
+  return `rgb(${r}, ${g}, ${b})`;
+};
 
 export default function BoroughLocationsChart({ data }: BoroughLocationsChartProps) {
   const processedData = data
@@ -166,11 +79,15 @@ export default function BoroughLocationsChart({ data }: BoroughLocationsChartPro
   // Create a map of borough to collision count
   const boroughMap = new Map<string, number>();
   let maxCollisions = 0;
+  let minCollisions = Infinity;
 
   processedData.forEach((item) => {
     boroughMap.set(item.borough, item.collisions);
     if (item.collisions > maxCollisions) {
       maxCollisions = item.collisions;
+    }
+    if (item.collisions < minCollisions) {
+      minCollisions = item.collisions;
     }
   });
 
@@ -182,57 +99,129 @@ export default function BoroughLocationsChart({ data }: BoroughLocationsChartPro
     );
   }
 
-  return (
-    <div className="w-full h-[300px] flex flex-col relative">
-      <MapContainer
-        center={[40.7128, -73.9352]}
-        zoom={10}
-        style={{ height: '100%', width: '100%', borderRadius: '8px', zIndex: 1 }}
-        zoomControl={true}
-        attributionControl={false}
-        key="nyc-map"
-      >
-        <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-        />
-        <MapBounds bounds={[[40.4774, -74.2572], [40.9176, -73.7004]]} />
-        <BoroughGeoJSON 
-          data={nycBoroughsGeoJSON as any} 
-          boroughMap={boroughMap}
-          maxCollisions={maxCollisions}
-        />
-      </MapContainer>
-      
-      {/* Legend */}
-      <div className="absolute bottom-2 left-2 bg-black/80 backdrop-blur-md border border-white/20 rounded-lg px-3 py-2 z-10">
-        <div className="text-xs text-white mb-1 font-medium">Collisions</div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-neutral-400">Lower</span>
-          <div className="flex gap-1">
-            {['rgb(30, 178, 224)',  'rgb(30, 117, 224)',  'rgb(30, 95, 224)',  'rgb(30, 62, 224)',  'rgb(36, 30, 224)',  'rgb(12, 23, 170)'].map((color, i) => (
-              <div key={i} className="w-5 h-3 rounded" style={{ backgroundColor: color }} />
-            ))}
-          </div>
-          <span className="text-xs text-neutral-400">Higher</span>
+  // Prepare bubble chart data
+  const bubbleData = Array.from(boroughMap.entries()).map(([borough, collisions]) => {
+    const position = boroughPositions[borough] || { x: 50, y: 50 };
+    const ratio = maxCollisions > 0 ? collisions / maxCollisions : 0;
+    // Scale bubble size (radius) between 30 and 120 based on collision count
+    const size = minCollisions === maxCollisions 
+      ? 60 
+      : 30 + ((collisions - minCollisions) / (maxCollisions - minCollisions)) * 90;
+    
+    return {
+      name: boroughNames[borough] || borough,
+      borough,
+      x: position.x,
+      y: position.y,
+      z: collisions,
+      size,
+      color: getColor(ratio),
+      ratio
+    };
+  });
+
+  const CustomTooltip = ({ active, payload }: any) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      return (
+        <div className="bg-black/95 backdrop-blur-xl border border-white/30 rounded-lg px-4 py-2.5 text-white shadow-2xl">
+          <p className="font-semibold text-sm mb-1">{data.name}</p>
+          <p className="text-xs text-neutral-300">Collisions: {data.z.toLocaleString()}</p>
         </div>
+      );
+    }
+    return null;
+  };
+
+  return (
+    <div className="w-full h-[300px] flex flex-col relative rounded-2xl bg-gradient-to-br from-neutral-900 via-neutral-950 to-neutral-900">
+      <ResponsiveContainer width="100%" height="100%">
+        <ScatterChart margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
+          <XAxis 
+            type="number" 
+            dataKey="x" 
+            domain={[0, 100]}
+            hide={true}
+            stroke="rgba(255,255,255,0.5)"
+          />
+          <YAxis 
+            type="number" 
+            dataKey="y" 
+            domain={[0, 100]}
+            hide={true}
+            stroke="rgba(255,255,255,0.5)"
+          />
+          <Tooltip content={<CustomTooltip />} />
+          <Scatter 
+            name="Boroughs" 
+            data={bubbleData} 
+            fill="#8884d8"
+            shape={(props: any) => {
+              const { cx, cy, payload } = props;
+              return (
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={payload.size / 2}
+                  fill={payload.color}
+                  fillOpacity="0.8"
+                  stroke="rgba(255,255,255,0.4)"
+                  strokeWidth="2"
+                  className="transition-all duration-200 hover:fill-opacity-90 hover:stroke-white hover:stroke-width-3 cursor-pointer"
+                />
+              );
+            }}
+          >
+            {bubbleData.map((entry, index) => (
+              <Cell 
+                key={`cell-${index}`} 
+                fill={entry.color}
+              />
+            ))}
+          </Scatter>
+        </ScatterChart>
+      </ResponsiveContainer>
+
+      {/* Borough labels */}
+      <div className="absolute inset-0 pointer-events-none">
+        {bubbleData.map((entry) => (
+          <div
+            key={entry.borough}
+            className="absolute text-white text-xs font-medium"
+            style={{
+              left: `${entry.x}%`,
+              top: `${entry.y}%`,
+              transform: 'translate(-50%, -50%)',
+              textShadow: '0 1px 2px rgba(0,0,0,0.8)',
+              marginTop: `${entry.size / 2 + 10}px`
+            }}
+          >
+            {entry.name}
+          </div>
+        ))}
       </div>
 
-      <style>{`
-        .leaflet-container {
-          background: #171717 !important;
-        }
-        .leaflet-tooltip.custom-tooltip {
-          background: rgba(0,0,0,0.9) !important;
-          border: 1px solid rgba(255,255,255,0.2) !important;
-          border-radius: 8px !important;
-          color: white !important;
-          padding: 8px !important;
-        }
-        .leaflet-tooltip-top:before {
-          border-top-color: rgba(255,255,255,0.2) !important;
-        }
-      `}</style>
+      {/* Legend */}
+      <div className="absolute bottom-3 left-3 bg-black/80 backdrop-blur-xl border border-white/20 rounded-lg px-4 py-2.5 z-10 shadow-lg">
+        <div className="text-xs text-white mb-2.5 font-medium">Collisions</div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-neutral-400 font-medium">Lower</span>
+          <div className="flex gap-0.5">
+            {['rgb(30, 178, 224)', 'rgb(30, 117, 224)', 'rgb(30, 95, 224)', 'rgb(30, 62, 224)', 'rgb(36, 30, 224)', 'rgb(12, 23, 170)'].map((color, i) => (
+              <div 
+                key={i} 
+                className="h-3 rounded-sm transition-all duration-200 hover:scale-110" 
+                style={{ 
+                  backgroundColor: color,
+                  width: '18px'
+                }} 
+              />
+            ))}
+          </div>
+          <span className="text-xs text-neutral-400 font-medium">Higher Collisions</span>
+        </div>
+      </div>
     </div>
   );
 }

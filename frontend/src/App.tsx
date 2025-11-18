@@ -20,6 +20,25 @@ function App() {
 
   const handleRemoveFilter = (key: string) => {
     setFilters((prev) => prev.filter((filter) => filter.key !== key));
+    // Trigger refresh when filter is removed
+    setRefreshKey((prev) => prev + 1);
+  };
+
+  const handleAddFilter = (filter: Filter) => {
+    setFilters((prev) => {
+      // Check if filter already exists
+      const existingIndex = prev.findIndex((f) => f.key === filter.key);
+      if (existingIndex >= 0) {
+        // Update existing filter
+        const updated = [...prev];
+        updated[existingIndex] = filter;
+        return updated;
+      }
+      // Add new filter
+      return [...prev, filter];
+    });
+    // Trigger refresh when filter is added
+    setRefreshKey((prev) => prev + 1);
   };
 
   const handleGenerateReport = () => {
@@ -41,6 +60,7 @@ function App() {
         filters={filters}
         onRemoveFilter={handleRemoveFilter}
         onAddFilter={handleGenerateReport}
+        onAddFilterTag={handleAddFilter}
       />
       <main className="container mx-auto px-6 py-8 pb-16 min-h-screen">
         <DashboardCarousel category={activeCategory} filters={filtersObject} refreshKey={refreshKey} />

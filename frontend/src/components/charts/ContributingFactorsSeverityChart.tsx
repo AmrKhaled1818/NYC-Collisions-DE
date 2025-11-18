@@ -1,4 +1,7 @@
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Cell } from 'recharts';
+import {
+  ResponsiveContainer, BarChart, Bar,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend
+} from 'recharts';
 
 interface ContributingFactorsData {
   FACTOR_CATEGORY?: string;
@@ -6,17 +9,20 @@ interface ContributingFactorsData {
   total_incidents: number;
   injury_rate: number;
   fatality_rate: number;
-  'NUMBER OF PERSONS INJURED'?: number;
-  'NUMBER OF PERSONS KILLED'?: number;
 }
 
 interface ContributingFactorsSeverityChartProps {
   data: ContributingFactorsData[];
 }
 
-// Gradient from red to yellow through orange
-const colors = ['rgb(30, 178, 224)',  'rgb(30, 117, 224)',  'rgb(30, 95, 224)',  'rgb(30, 62, 224)',  'rgb(36, 30, 224)',  'rgb(12, 23, 170)'];
+const colors = [
+  '#4CC9F0', '#4895EF', '#4361EE', '#3A0CA3',
+  '#7209B7', '#B5179E', '#F72585', '#FF8FA3'
+];
 
+// Helper to shorten long names
+const short = (name: string) =>
+  name.length > 20 ? name.slice(0, 18) + "…" : name;
 
 export default function ContributingFactorsSeverityChart({ data }: ContributingFactorsSeverityChartProps) {
   if (!data || data.length === 0) {
@@ -27,81 +33,88 @@ export default function ContributingFactorsSeverityChart({ data }: ContributingF
     );
   }
 
-  // Group data by contributing factor for stacked bars
-  const factorCategories = Array.from(new Set(data.map(item => item.FACTOR_CATEGORY || 'Unknown')));
-  const vehicleCategories = Array.from(new Set(data.map(item => item.VEHICLE_CATEGORY || 'Unknown')));
+  // --- GROUP VEHICLE CATEGORIES ---
+  const vehicleCounts: Record<string, number> = {};
+  data.forEach(d => {
+    const v = d.VEHICLE_CATEGORY || "Unknown";
+    vehicleCounts[v] = (vehicleCounts[v] || 0) + 1;
+  });
 
-  // Create data structure for stacked bar chart showing fatality rate
-  // Convert percentage to per 1000 incidents for better visibility
-  const chartData = factorCategories.map(factor => {
-    const row: any = { factor };
-    vehicleCategories.forEach(vehicle => {
-      const match = data.find(
-        d => d.FACTOR_CATEGORY === factor && d.VEHICLE_CATEGORY === vehicle
-      );
-      // Convert from percentage (0-100) to per 1000 (multiply by 10)
-      // e.g., 0.5% = 5 per 1000 incidents
-      row[vehicle] = match ? match.fatality_rate * 10 : 0;
+  const sortedVehicles = Object.entries(vehicleCounts)
+    .sort((a, b) => b[1] - a[1])
+    .map(v => v[0]);
+
+  const mainVehicles = sortedVehicles.slice(0, 4); // Show top 4
+
+  const groupedData = data.map(d => ({
+    ...d,
+    VEHICLE_GROUP: mainVehicles.includes(d.VEHICLE_CATEGORY || "")
+      ? d.VEHICLE_CATEGORY
+      : "Other Vehicles"
+  }));
+
+  const factors = Array.from(new Set(groupedData.map(d => d.FACTOR_CATEGORY)));
+  const chartData = factors.map(factor => {
+    const row: any = { factor: short(factor || "Unknown") };
+    mainVehicles.concat("Other Vehicles").forEach(vehicle => {
+      const match = groupedData
+        .filter(d => d.FACTOR_CATEGORY === factor && d.VEHICLE_GROUP === vehicle);
+      // average fatality rate * 10 for scaling
+      const avg =
+        match.length > 0
+          ? (match.reduce((s, m) => s + m.fatality_rate, 0) / match.length) * 10
+          : 0;
+      row[vehicle] = avg;
     });
     return row;
   });
 
-  // Sort by total fatality rate (sum across all vehicle types) descending
-  chartData.sort((a, b) => {
-    const totalA = vehicleCategories.reduce((sum, vehicle) => sum + (a[vehicle] || 0), 0);
-    const totalB = vehicleCategories.reduce((sum, vehicle) => sum + (b[vehicle] || 0), 0);
-    return totalB - totalA;
-  });
-
-  // Limit to top 8 factors for readability
-  const displayData = chartData.slice(0, 8);
-
   return (
-    <ResponsiveContainer width="100%" height={300}>
-      <BarChart data={displayData} margin={{ top: 20, right: 30, left: 20, bottom: 100 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
+    <ResponsiveContainer width="100%" height={350}>
+      <BarChart
+        data={chartData}
+        margin={{ top: 40, right: 40, left: 20, bottom: 100 }}
+      >
+        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.15)" />
         <XAxis
           dataKey="factor"
-          stroke="rgba(255,255,255,0.5)"
-          style={{ fontSize: '11px' }}
-          angle={-45}
+          tick={{ fill: "#ccc", fontSize: 12 }}
+          angle={-25}
           textAnchor="end"
-          height={120}
         />
-        <YAxis
-          stroke="rgba(255,255,255,0.5)"
-          style={{ fontSize: '12px' }}
-          domain={[0, 'auto']}
-          label={{ value: 'Fatalities per 1000 Incidents', angle: -90, position: 'insideLeft', style: { fill: 'rgba(255,255,255,0.5)' } }}
-        />
+        <YAxis                    
+          stroke="#ccc"
+          tick={{ fill: "#ccc" }}
+          label={{
+          value: 'Fatalities per 1000 Incidents',
+          angle: -90,
+          position: 'insideLeft',
+          dy: 70,
+          fill: '#ccc',
+          fontSize: 11
+            }}
+        /> 
         <Tooltip
           contentStyle={{
-            backgroundColor: 'rgba(0,0,0,0.9)',
-            border: '1px solid rgba(255,255,255,0.2)',
-            borderRadius: '8px',
-            backdropFilter: 'blur(12px)',
-            color: '#ffffff',
+            backgroundColor: "rgba(30,30,30,0.9)",
+            borderRadius: "8px",
+            border: "1px solid rgba(255,255,255,0.1)",
+            color: '#ffffff'
           }}
           labelStyle={{ color: '#fff' }}
           itemStyle={{ color: '#fff' }}
-          formatter={(value: number) => [`${value.toFixed(2)} per 1000`, 'Fatalities']}
+          formatter={(v: number) => [`${v.toFixed(2)}`, "Fatalities"]}
         />
-        <Legend 
-          wrapperStyle={{ paddingTop: '20px', color: '#ffffff' }} 
-          iconType="square"
-        />
-        {vehicleCategories.map((vehicle, index) => (
-          <Bar 
-            key={vehicle} 
-            dataKey={vehicle} 
-            stackId="a" 
-            fill={colors[index % colors.length]} 
+        <Legend wrapperStyle={{ paddingTop: 30, color: '#ffffff' }} />
+        {mainVehicles.concat("Other Vehicles").map((vehicle, i) => (
+          <Bar
+            key={vehicle}
+            dataKey={vehicle}
+            fill={colors[i % colors.length]}
             name={vehicle}
-            radius={index === vehicleCategories.length - 1 ? [8, 8, 0, 0] : [0, 0, 0, 0]}
           />
         ))}
       </BarChart>
     </ResponsiveContainer>
   );
 }
-

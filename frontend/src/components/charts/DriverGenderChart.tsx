@@ -12,8 +12,8 @@ interface DriverGenderChartProps {
   data: DriverGenderData[];
 }
 
-// Gradient from red to yellow
-const colors = ['rgb(30, 178, 224)', 'rgb(30, 98, 224)', 'rgb(30, 59, 224)', 'rgb(10, 15, 180)'];
+// Colors for m, f, and others
+const colors = ['rgb(30, 178, 224)', 'rgb(30, 98, 224)', 'rgb(100, 100, 200)'];
 
 export default function DriverGenderChart({ data }: DriverGenderChartProps) {
   // Find the gender column name
@@ -23,13 +23,47 @@ export default function DriverGenderChart({ data }: DriverGenderChartProps) {
       (key !== 'total_collisions' && key !== 'percentage' && !key.includes('NUMBER'))
   );
 
-  const processedData = data
-    .map((item) => ({
-      name: item[genderKey || ''] || 'Unknown',
-      value: item.total_collisions || 0,
-      percentage: item.percentage || 0,
-    }))
-    .filter((item) => item.name && item.name !== 'Unknown' && item.name !== '');
+  // Process data and group "u" and "no_person" into "others"
+  const genderData: { [key: string]: { value: number; percentage: number } } = {};
+  let totalCollisions = 0;
+
+  data.forEach((item) => {
+    const name = item[genderKey || ''] || '';
+    const value = item.total_collisions || 0;
+    
+    if (!name || name === '') return;
+    
+    totalCollisions += value;
+    
+    // Map gender values to m, f, or others
+    let category: string;
+    const normalizedName = name.toLowerCase();
+    
+    if (normalizedName === 'm' || normalizedName === 'male') {
+      category = 'm';
+    } else if (normalizedName === 'f' || normalizedName === 'female') {
+      category = 'f';
+    } else {
+      // Group "u", "no_person", and any other values into "others"
+      category = 'others';
+    }
+    
+    if (!genderData[category]) {
+      genderData[category] = { value: 0, percentage: 0 };
+    }
+    genderData[category].value += value;
+  });
+
+  // Calculate percentages and format data
+  const processedData = Object.entries(genderData).map(([name, data]) => ({
+    name: name === 'm' ? 'm' : name === 'f' ? 'f' : 'others',
+    value: data.value,
+    percentage: totalCollisions > 0 ? (data.value / totalCollisions) * 100 : 0,
+  })).sort((a, b) => {
+    // Sort: m first, f second, others last
+    const order: { [key: string]: number } = { m: 0, f: 1, others: 2 };
+    return (order[a.name] ?? 999) - (order[b.name] ?? 999);
+  });
 
   if (processedData.length === 0) {
     return (
@@ -41,7 +75,7 @@ export default function DriverGenderChart({ data }: DriverGenderChartProps) {
 
   return (
     <ResponsiveContainer width="100%" height={300}>
-      <PieChart>
+      <PieChart margin={{top:20, right:0, left:0, bottom:0}}>
         <Pie
           data={processedData}
           cx="50%"
@@ -52,7 +86,7 @@ export default function DriverGenderChart({ data }: DriverGenderChartProps) {
           fill="#8884d8"
           dataKey="value"
         >
-          {processedData.map((entry, index) => (
+          {processedData.map((_, index) => (
             <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />
           ))}
         </Pie>
@@ -66,7 +100,7 @@ export default function DriverGenderChart({ data }: DriverGenderChartProps) {
           }}
           labelStyle={{ color: '#fff' }}
           itemStyle={{ color: '#fff' }}
-          formatter={(value: number, name: string, props: any) => [
+          formatter={(value: number, _: string, props: any) => [
             `${value.toLocaleString()} (${props.payload.percentage.toFixed(2)}%)`,
             'Collisions'
           ]}
