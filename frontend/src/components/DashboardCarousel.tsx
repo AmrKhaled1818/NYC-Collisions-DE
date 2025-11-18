@@ -234,5 +234,6 @@ export default function DashboardCarousel({ category, filters, refreshKey = 0 }:
   }
 
   return <Carousel3D pages={pages} />;
+  
 }
 

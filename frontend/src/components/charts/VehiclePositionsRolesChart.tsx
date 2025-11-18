@@ -11,7 +11,7 @@ interface VehiclePositionsRolesChartProps {
 }
 
 // Gradient from red to yellow through orange
-const colors = ['rgb(19, 147, 202)', 'rgb(19, 147, 202)', 'rgb(19, 147, 202)', 'rgb(19, 147, 202)', 'rgb(19, 147, 202)', 'rgb(19, 147, 202)'];
+const colors = ['rgb(13, 23, 174)', 'rgb(13, 23, 174)', 'rgb(13, 23, 174)', 'rgb(13, 23, 174)', 'rgb(13, 23, 174)', 'rgb(13, 23, 174)'];
 
 // Function to abbreviate long position names
 const abbreviatePosition = (position: string): string => {
