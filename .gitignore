@@ -39,5 +39,3 @@ yarn.lock
 # Optional OS files
 .DS_Store
 Thumbs.db
-
-backend/dataset/all_merged.parquet
