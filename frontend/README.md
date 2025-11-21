@@ -13,7 +13,7 @@ A modern React + TypeScript dashboard for visualizing NYC traffic collision data
 ## Prerequisites
 
 - Node.js 18+ and npm/yarn
-- Backend server running on `http://localhost:5000`
+- Backend server running on `http://localhost:5002`
 
 ## Installation
 
@@ -34,7 +34,7 @@ Start the development server:
 npm run dev
 ```
 
-The application will be available at `http://localhost:3000`
+The application will be available at `http://localhost:3001`
 
 ## Building for Production
 
@@ -97,7 +97,7 @@ The dashboard displays 10 charts answering research questions:
 
 ## API Integration
 
-The frontend communicates with the backend API at `http://localhost:5000`. Endpoints used:
+The frontend communicates with the backend API at `http://localhost:5002` (configured via Vite proxy). Endpoints used:
 
 - `/api/research/day-of-week`
 - `/api/research/severity-over-years`

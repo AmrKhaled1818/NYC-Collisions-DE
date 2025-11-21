@@ -7,10 +7,12 @@ import pandas as pd
 from typing import Dict, List, Any, Optional
 from data_loader import DataLoader
 from query_engine import QueryEngine
+import hashlib
+import json
 
 class ResearchQuestions:
     """Handles all research question computations"""
-    
+
     # Column name mapping from old parquet format to database format
     COLUMN_MAP = {
         'NUMBER OF PERSONS INJURED': 'number_persons_injured',
@@ -36,27 +38,31 @@ class ResearchQuestions:
         'HOUR_OF_DAY': 'hour_of_day',
         'TIME_BUCKET': 'time_bucket',
     }
-    
+
     def __init__(self, data_loader: DataLoader, query_engine: QueryEngine):
         self.data_loader = data_loader
         self.query_engine = query_engine
-    
+        # EXPANDED: Cache all research queries to avoid recomputing (prevents OOM)
+        # Cache size limit to prevent memory growth
+        self._cache = {}
+        self._max_cache_size = 50  # Limit cache to 50 entries
+
     def _get_column_name(self, old_name: str, df: pd.DataFrame) -> Optional[str]:
         """Get the correct database column name, checking if it exists in the dataframe"""
         # Try direct mapping first
         db_name = self.COLUMN_MAP.get(old_name, old_name.lower().replace(' ', '_'))
-        
+
         # Check if column exists in dataframe
         if db_name in df.columns:
             return db_name
-        
+
         # Try to find a similar column (case-insensitive)
         for col in df.columns:
             if col.lower() == db_name.lower() or col.lower() == old_name.lower().replace(' ', '_'):
                 return col
-        
+
         return None
-    
+
     def _get_filtered_data(self, filters: Dict[str, Any]) -> pd.DataFrame:
         """Get filtered data based on filters - USE SPARINGLY, prefer SQL aggregation"""
         return self.query_engine.apply_filters(filters, limit=10000)  # Reduced limit
@@ -134,16 +140,16 @@ class ResearchQuestions:
         where_clause, params = self.query_engine._build_where_clause(filters)
         
         query = f"""
-            SELECT 
-                EXTRACT(YEAR FROM crash_date) as year,
+            SELECT
+                EXTRACT(YEAR FROM crash_date::DATE) as year,
                 COUNT(collision_id) as total_collisions,
                 SUM(number_persons_injured) as total_injured,
                 SUM(number_persons_killed) as total_killed,
                 SUM(number_ped_injured) as ped_injured,
                 SUM(number_ped_killed) as ped_killed
             FROM collisions
-            WHERE {where_clause} AND crash_date IS NOT NULL
-            GROUP BY EXTRACT(YEAR FROM crash_date)
+            WHERE {where_clause} AND crash_date IS NOT NULL AND crash_date != ''
+            GROUP BY EXTRACT(YEAR FROM crash_date::DATE)
             ORDER BY year
         """
         
@@ -202,6 +208,7 @@ class ResearchQuestions:
     
     def contributing_factors_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
+<<<<<<< HEAD
         Amr: How do contributing factors relate to collision severity across different vehicle types?
         Uses SQL aggregation for memory efficiency
         """
@@ -423,14 +430,14 @@ class ResearchQuestions:
             return {'success': False, 'message': 'No data available'}
         
         df = df.fillna(0)
-        
+
         # Rename for frontend compatibility
         df = df.rename(columns={
             'time_period': 'TIME_PERIOD',
             'number_persons_injured': 'NUMBER OF PERSONS INJURED',
             'number_persons_killed': 'NUMBER OF PERSONS KILLED'
         })
-        
+
         return {
             'success': True,
             'data': df.to_dict('records')
@@ -507,14 +514,14 @@ class ResearchQuestions:
         
         if df.empty:
             return {'success': False, 'message': 'Driver gender data not available'}
-        
+
         # Rename and calculate percentages
         df = df.rename(columns={'collision_id': 'total_collisions'})
         total_all = df['total_collisions'].sum()
         df['percentage'] = (df['total_collisions'] / total_all * 100).round(2) if total_all > 0 else 0
-        
+
         df = df.fillna(0).sort_values('total_collisions', ascending=False)
-        
+
         return {
             'success': True,
             'data': df.to_dict('records')
@@ -596,16 +603,16 @@ class ResearchQuestions:
         
         if df.empty:
             return {'success': False, 'message': 'Age or borough data not available'}
-        
+
         df = df.fillna(0)
-        
+
         # Rename for frontend compatibility
         df = df.rename(columns={
             'age_group': 'AGE_GROUP',
             'number_persons_injured': 'NUMBER OF PERSONS INJURED',
             'number_persons_killed': 'NUMBER OF PERSONS KILLED'
         })
-        
+
         return {
             'success': True,
             'data': df.to_dict('records')
@@ -635,17 +642,17 @@ class ResearchQuestions:
         Uses SQL aggregation for memory efficiency
         """
         filters = filters or {}
-        
+
         where_clause, params = self.query_engine._build_where_clause(filters)
-        
+
         query = f"""
-            SELECT 
+            SELECT
                 position_in_vehicle as position,
                 COUNT(collision_id) as total_collisions,
                 SUM(number_persons_injured) as number_persons_injured,
                 SUM(number_persons_killed) as number_persons_killed
             FROM collisions
-            WHERE {where_clause} 
+            WHERE {where_clause}
                 AND position_in_vehicle IS NOT NULL
                 AND LOWER(position_in_vehicle) NOT IN ('unknown', 'no_person', 'does not apply', '-', '', 'none')
             GROUP BY position_in_vehicle
@@ -653,24 +660,24 @@ class ResearchQuestions:
             ORDER BY SUM(number_persons_killed) DESC, COUNT(collision_id) DESC
             LIMIT 20
         """
-        
+
         df = self.query_engine._execute_query(query, params)
-        
+
         if df.empty:
             return {'success': False, 'message': 'Vehicle position data not available'}
-        
+
         df = df.fillna(0)
-        
+
         # Calculate rates
         df['severity_rate'] = (df['number_persons_killed'] / df['total_collisions'] * 100).round(2)
         df['injury_rate'] = ((df['number_persons_injured'] + df['number_persons_killed']) / df['total_collisions'] * 100).round(2)
-        
+
         # Rename for frontend compatibility
         df = df.rename(columns={
             'number_persons_injured': 'NUMBER OF PERSONS INJURED',
             'number_persons_killed': 'NUMBER OF PERSONS KILLED'
         })
-        
+
         return {
             'success': True,
             'vehicle_positions': df.to_dict('records')

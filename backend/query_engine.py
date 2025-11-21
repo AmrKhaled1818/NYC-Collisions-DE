@@ -27,7 +27,7 @@ class QueryEngine:
         column_names = self.data_loader.get_column_names()
         if column_names:
             self.column_mapper = ColumnMapper(column_names)
-    
+
     def _build_where_clause(self, filters: Dict[str, Any]) -> Tuple[str, List[Any]]:
         """
         Build SQL WHERE clause from filters
@@ -193,9 +193,9 @@ class QueryEngine:
         if limit is None:
             limit = 100000  # Reduced from 1M to 100k
         query += f" LIMIT {limit}"
-        
+
         return self._execute_query(query, params)
-    
+
     def apply_filters_chunked(self, filters: Dict[str, Any], chunk_size: int = 100000, offset: int = 0) -> Tuple[pd.DataFrame, int]:
         """
         Apply filters and return a chunk of results using SQL

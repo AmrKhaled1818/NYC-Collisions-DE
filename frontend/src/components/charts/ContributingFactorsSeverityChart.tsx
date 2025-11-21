@@ -36,7 +36,7 @@ export default function ContributingFactorsSeverityChart({ data }: ContributingF
   // --- GROUP VEHICLE CATEGORIES ---
   const vehicleCounts: Record<string, number> = {};
   data.forEach(d => {
-    const v = d.VEHICLE_CATEGORY || "Unknown";
+    const v = String(d.VEHICLE_CATEGORY || "Unknown");
     vehicleCounts[v] = (vehicleCounts[v] || 0) + 1;
   });
 
@@ -48,17 +48,17 @@ export default function ContributingFactorsSeverityChart({ data }: ContributingF
 
   const groupedData = data.map(d => ({
     ...d,
-    VEHICLE_GROUP: mainVehicles.includes(d.VEHICLE_CATEGORY || "")
-      ? d.VEHICLE_CATEGORY
+    VEHICLE_GROUP: mainVehicles.includes(String(d.VEHICLE_CATEGORY || ""))
+      ? String(d.VEHICLE_CATEGORY)
       : "Other Vehicles"
   }));
 
-  const factors = Array.from(new Set(groupedData.map(d => d.FACTOR_CATEGORY)));
+  const factors = Array.from(new Set(groupedData.map(d => String(d.FACTOR_CATEGORY || "Unknown"))));
   const chartData = factors.map(factor => {
-    const row: any = { factor: short(factor || "Unknown") };
+    const row: any = { factor: short(String(factor || "Unknown")) };
     mainVehicles.concat("Other Vehicles").forEach(vehicle => {
       const match = groupedData
-        .filter(d => d.FACTOR_CATEGORY === factor && d.VEHICLE_GROUP === vehicle);
+        .filter(d => String(d.FACTOR_CATEGORY || "Unknown") === factor && d.VEHICLE_GROUP === vehicle);
       // average fatality rate * 10 for scaling
       const avg =
         match.length > 0

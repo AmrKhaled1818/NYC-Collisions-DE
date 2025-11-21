@@ -26,7 +26,7 @@ export default function WeatherConditionsChart({ data }: WeatherConditionsChartP
 
   const processedData = data
     .map((item) => ({
-      weather: item[weatherKey || ''] || 'Unknown',
+      weather: String(item[weatherKey || ''] || 'Unknown'),
       collisions: item.total_collisions,
       injured: item['NUMBER OF PERSONS INJURED'] || 0,
       killed: item['NUMBER OF PERSONS KILLED'] || 0,
@@ -64,7 +64,7 @@ export default function WeatherConditionsChart({ data }: WeatherConditionsChartP
           iconType="square"
         />
         <Bar dataKey="collisions" name="Total Collisions" radius={[8, 8, 0, 0]}>
-          {processedData.map((entry, index) => (
+          {processedData.map((_entry, index) => (
             <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />
           ))}
         </Bar>

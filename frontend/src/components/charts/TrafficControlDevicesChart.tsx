@@ -26,7 +26,7 @@ export default function TrafficControlDevicesChart({ data }: TrafficControlDevic
 
   const processedData = data
     .map((item) => ({
-      device: item[deviceKey || ''] || 'Unknown',
+      device: String(item[deviceKey || ''] || 'Unknown'),
       injuryRate: item.injury_rate || 0,
       fatalityRate: item.fatality_rate || 0,
       collisions: item.total_collisions,
@@ -65,7 +65,7 @@ export default function TrafficControlDevicesChart({ data }: TrafficControlDevic
           iconType="square"
         />
         <Bar dataKey="injuryRate" name="Injury Rate (%)" radius={[0, 8, 8, 0]}>
-          {processedData.map((entry, index) => (
+          {processedData.map((_entry, index) => (
             <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />
           ))}
         </Bar>

@@ -28,14 +28,14 @@ class DataLoader:
         try:
             # Initialize database connection
             self.db = DBConnection()
-            
+
             # Test connection
             if not self.db.test_connection():
                 raise ConnectionError("Failed to connect to PostgreSQL database")
-            
+
             # Get column names from database
             self._load_column_names()
-            
+
             print("Successfully connected to PostgreSQL database")
             return True
         except Exception as e:
@@ -77,7 +77,7 @@ class DataLoader:
     def reset_data(self):
         """Reset - no-op for PostgreSQL mode"""
         pass
-    
+
     def get_db_connection(self) -> Optional[DBConnection]:
         """Get database connection object"""
         return self.db

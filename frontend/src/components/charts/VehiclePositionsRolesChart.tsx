@@ -66,7 +66,8 @@ export default function VehiclePositionsRolesChart({ data }: VehiclePositionsRol
   // Process positions only
   const processedData = positions
     .map((item: any) => {
-      const fullName = item[positionNameKey] || item.position || 'Unknown';
+      const rawName = item[positionNameKey] || item.position || 'Unknown';
+      const fullName = String(rawName);
       return {
         name: abbreviatePosition(fullName),
         fullName: fullName, // Keep full name for tooltip

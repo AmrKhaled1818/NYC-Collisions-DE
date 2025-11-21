@@ -6,7 +6,7 @@ Step-by-step guide to set up and run the NYC Traffic Collision Analytics Backend
 
 - Python 3.8 or higher
 - Virtual environment (already created in `backend/venv/`)
-- Dataset CSV file (place in `backend/dataset/dataset.csv`)
+- Dataset Parquet file (place in `backend/dataset/all_merged.parquet`)
 
 ## Quick Start
 
@@ -46,12 +46,12 @@ This will install:
 
 ### Step 4: Prepare Dataset
 
-Place your CSV dataset file at:
+Place your Parquet dataset file at:
 ```
-backend/dataset/dataset.csv
+backend/dataset/all_merged.parquet
 ```
 
-**Important:** The dataset should be a CSV file with traffic collision data. The backend will automatically detect column names and map them to filters.
+**Important:** The dataset should be a Parquet file with traffic collision data. The backend will automatically detect column names and map them to filters. The file `all_merged.parquet` should already exist in the dataset directory.
 
 ### Step 5: Run the Application
 
@@ -65,7 +65,7 @@ Data loaded: 7000000 records
  * Serving Flask app 'app'
  * Debug mode: on
 WARNING: This is a development server. Do not use it in a production deployment.
- * Running on http://127.0.0.1:5000
+ * Running on http://127.0.0.1:5002
 Press CTRL+C to quit
 ```
 
@@ -74,12 +74,12 @@ Press CTRL+C to quit
 Open a new terminal and test the health endpoint:
 
 ```bash
-curl http://localhost:5000/health
+curl http://localhost:5002/health
 ```
 
 Or open in your browser:
 ```
-http://localhost:5000/health
+http://localhost:5002/health
 ```
 
 Expected response:
@@ -127,9 +127,9 @@ pip install -r requirements.txt
 
 ### Issue: "Dataset not found"
 
-**Solution:** Ensure your CSV file is at `backend/dataset/dataset.csv`:
+**Solution:** Ensure your Parquet file is at `backend/dataset/all_merged.parquet`:
 ```bash
-ls backend/dataset/dataset.csv
+ls backend/dataset/all_merged.parquet
 ```
 
 ### Issue: Port 5000 already in use
@@ -168,12 +168,12 @@ Once the server is running, you can test endpoints:
 
 ### Health Check
 ```bash
-curl http://localhost:5000/health
+curl http://localhost:5002/health
 ```
 
 ### Query Data
 ```bash
-curl -X POST http://localhost:5000/api/query \
+curl -X POST http://localhost:5002/api/query \
   -H "Content-Type: application/json" \
   -d '{
     "filters": {
@@ -187,12 +187,12 @@ curl -X POST http://localhost:5000/api/query \
 
 ### Get Filter Options
 ```bash
-curl http://localhost:5000/api/filters/options
+curl http://localhost:5002/api/filters/options
 ```
 
 ### Research Question
 ```bash
-curl http://localhost:5000/api/research/day-of-week
+curl http://localhost:5002/api/research/day-of-week
 ```
 
 ## Development Mode
@@ -217,7 +217,7 @@ You can customize the server using environment variables:
 export FLASK_PORT=5000
 
 # Set dataset path
-export DATASET_PATH=backend/dataset/dataset.csv
+export DATASET_PATH=backend/dataset/all_merged.parquet
 
 # Run
 python app.py
@@ -225,10 +225,10 @@ python app.py
 
 ## Next Steps
 
-1. ✅ Server is running on `http://localhost:5000`
+1. ✅ Server is running on `http://localhost:5002`
 2. ✅ Test the health endpoint
 3. ✅ Try querying data with filters
-4. ✅ Integrate with frontend (React app)
+4. ✅ Start the frontend (see frontend/README.md)
 
 ## API Documentation
 

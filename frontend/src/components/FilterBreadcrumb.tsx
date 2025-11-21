@@ -57,6 +57,10 @@ export default function FilterBreadcrumb({ filters, onRemoveFilter, onAddFilter,
       })
       .catch(err => {
         console.error('Error fetching filter options:', err);
+        const errorMsg = err.message?.includes('ECONNREFUSED') || err.message?.includes('socket hang up')
+          ? 'Backend server is not running. Please start the backend on port 5002.'
+          : err.message || 'Failed to connect to backend';
+        console.error('Connection error:', errorMsg);
         // Set fallback empty options - at least structure is there
         setFilterOptions({});
       });

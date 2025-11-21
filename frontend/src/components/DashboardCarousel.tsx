@@ -44,117 +44,56 @@ export default function DashboardCarousel({ category, filters, refreshKey = 0 }:
   useEffect(() => {
     if (category !== 'research') return;
 
-    // Use streaming for better performance and live updates
-    const useStreaming = true; // Toggle to use streaming or regular fetch
+    // Stagger requests to avoid overwhelming the backend
+    // Process 2 requests at a time with 200ms delay between batches
+    const fetchEndpoint = (endpoint: string, delay: number) => {
+      return new Promise<void>((resolve) => {
+        setTimeout(() => {
+          setLoading((prev) => ({ ...prev, [endpoint]: true }));
+          setError((prev) => ({ ...prev, [endpoint]: '' }));
 
-    endpoints.forEach((endpoint) => {
-      setLoading((prev) => ({ ...prev, [endpoint]: true }));
-      setError((prev) => ({ ...prev, [endpoint]: '' }));
-
-      if (useStreaming) {
-        // Use streaming endpoint
-        const streamUrl = `${API_BASE}/stream/${endpoint}`;
-        
-        fetch(streamUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ filters }),
-        })
-          .then((response) => {
-            if (!response.ok) {
-              throw new Error(`HTTP error! status: ${response.status}`);
-            }
-
-            const reader = response.body?.getReader();
-            const decoder = new TextDecoder();
-            let accumulatedData: any[] = [];
-
-            if (!reader) {
-              throw new Error('No response body');
-            }
-
-            const readStream = () => {
-              reader.read().then(({ done, value }) => {
-                if (done) {
-                  setLoading((prev) => ({ ...prev, [endpoint]: false }));
-                  return;
-                }
-
-                const chunk = decoder.decode(value, { stream: true });
-                const lines = chunk.split('\n');
-
-                for (const line of lines) {
-                  if (line.startsWith('data: ')) {
-                    try {
-                      const message = JSON.parse(line.slice(6));
-
-                      switch (message.type) {
-                        case 'data':
-                          if (message.chunk) {
-                            // Handle both array chunks and object chunks (e.g., { vehicle_positions: [...] })
-                            if (Array.isArray(message.chunk)) {
-                              accumulatedData = [...accumulatedData, ...message.chunk];
-                              setData((prev) => ({ ...prev, [endpoint]: accumulatedData }));
-                            } else if (typeof message.chunk === 'object') {
-                              // For structured data (e.g., { vehicle_positions: [...] }), use the object directly
-                              setData((prev) => ({ ...prev, [endpoint]: message.chunk }));
-                            }
-                          }
-                          break;
-
-                        case 'complete':
-                          setLoading((prev) => ({ ...prev, [endpoint]: false }));
-                          break;
-
-                        case 'error':
-                          setError((prev) => ({ ...prev, [endpoint]: message.message || 'Unknown error' }));
-                          setLoading((prev) => ({ ...prev, [endpoint]: false }));
-                          break;
-                      }
-                    } catch (e) {
-                      console.error('Error parsing SSE message:', e);
-                    }
-                  }
-                }
-
-                readStream();
-              });
-            };
-
-            readStream();
+          fetch(`${API_BASE}/${endpoint}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ filters }),
           })
-          .catch((err) => {
-            setError((prev) => ({ ...prev, [endpoint]: err.message }));
-            setLoading((prev) => ({ ...prev, [endpoint]: false }));
-          });
-      } else {
-        // Fallback to regular fetch
-        fetch(`${API_BASE}/${endpoint}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ filters }),
-        })
-          .then((res) => res.json())
-          .then((result) => {
-            if (result.success) {
-              setData((prev) => ({ ...prev, [endpoint]: result.data || result }));
-              setError((prev) => ({ ...prev, [endpoint]: '' }));
-            } else {
-              setError((prev) => ({ ...prev, [endpoint]: result.message || 'Failed to load data' }));
+            .then((res) => {
+              if (!res.ok) {
+                throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+              }
+              return res.json();
+            })
+            .then((result) => {
+              if (result.success !== false) {
+                setData((prev) => ({ ...prev, [endpoint]: result.data || result }));
+                setError((prev) => ({ ...prev, [endpoint]: '' })); // Clear error on success
+              } else {
+                setError((prev) => ({ ...prev, [endpoint]: result.message || 'Failed to load data' }));
+                setData((prev) => ({ ...prev, [endpoint]: [] })); // Clear data on error
+              }
+            })
+            .catch((err) => {
+              const errorMessage = err.message?.includes('ECONNREFUSED') || err.message?.includes('socket hang up') || err.message?.includes('Failed to fetch')
+                ? 'Backend server is not running. Please start the backend on port 5002.'
+                : err.message || 'Failed to connect to backend';
+              setError((prev) => ({ ...prev, [endpoint]: errorMessage }));
               setData((prev) => ({ ...prev, [endpoint]: [] }));
-            }
-          })
-          .catch((err) => {
-            setError((prev) => ({ ...prev, [endpoint]: err.message }));
-          })
-          .finally(() => {
-            setLoading((prev) => ({ ...prev, [endpoint]: false }));
-          });
-      }
+            })
+            .finally(() => {
+              setLoading((prev) => ({ ...prev, [endpoint]: false }));
+              resolve();
+            });
+        }, delay);
+      });
+    };
+
+    // Stagger requests: 2 at a time, 200ms between batches
+    const batchSize = 2;
+    endpoints.forEach((endpoint, index) => {
+      const delay = Math.floor(index / batchSize) * 200;
+      fetchEndpoint(endpoint, delay);
     });
   }, [category, filters, endpoints, refreshKey]);
 

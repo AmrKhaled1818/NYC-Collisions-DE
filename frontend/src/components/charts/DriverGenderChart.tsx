@@ -28,13 +28,14 @@ export default function DriverGenderChart({ data }: DriverGenderChartProps) {
   let totalCollisions = 0;
 
   data.forEach((item) => {
-    const name = item[genderKey || ''] || '';
+    const rawName = item[genderKey || ''];
+    const name = String(rawName || '').trim();
     const value = item.total_collisions || 0;
-    
+
     if (!name || name === '') return;
-    
+
     totalCollisions += value;
-    
+
     // Map gender values to m, f, or others
     let category: string;
     const normalizedName = name.toLowerCase();

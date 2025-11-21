@@ -22,7 +22,7 @@ export default function VehicleMakesChart({ data }: VehicleMakesChartProps) {
 
   const processedData = (data || [])
     .map((item) => ({
-      make: item[makeKey || ''] || item.type || 'Unknown',
+      make: String(item[makeKey || ''] || item.type || 'Unknown'),
       count: item.count || 0,
     }))
     .filter((item) => item.make && item.make !== 'Unknown' && item.make !== '')
@@ -57,7 +57,7 @@ export default function VehicleMakesChart({ data }: VehicleMakesChartProps) {
           iconType="square"
         />
         <Bar dataKey="count" name="Incidents" radius={[0, 8, 8, 0]}>
-          {processedData.map((entry, index) => (
+          {processedData.map((_entry, index) => (
             <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />
           ))}
         </Bar>

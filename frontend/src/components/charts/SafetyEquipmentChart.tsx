@@ -1,4 +1,4 @@
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Cell } from 'recharts';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 
 interface SafetyEquipmentData {
   SAFETY_CATEGORY?: string;
@@ -27,15 +27,15 @@ export default function SafetyEquipmentChart({ data }: SafetyEquipmentChartProps
   }
 
   // Group data by safety category for stacked bars
-  const safetyCategories = Array.from(new Set(data.map(item => item.SAFETY_CATEGORY || 'Unknown')));
-  const personCategories = Array.from(new Set(data.map(item => item.PERSON_CATEGORY || 'Unknown')));
+  const safetyCategories = Array.from(new Set(data.map(item => String(item.SAFETY_CATEGORY || 'Unknown'))));
+  const personCategories = Array.from(new Set(data.map(item => String(item.PERSON_CATEGORY || 'Unknown'))));
 
   // Create data structure for stacked bar chart
   const chartData = safetyCategories.map(safety => {
     const row: any = { safety };
     personCategories.forEach(person => {
       const match = data.find(
-        d => d.SAFETY_CATEGORY === safety && d.PERSON_CATEGORY === person
+        d => String(d.SAFETY_CATEGORY || 'Unknown') === safety && String(d.PERSON_CATEGORY || 'Unknown') === person
       );
       row[person] = match ? match.fatality_rate : 0;
     });

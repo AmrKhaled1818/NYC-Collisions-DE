@@ -21,7 +21,9 @@ class DBConnection:
     
     def get_connection_string(self) -> str:
         """Build connection string"""
-        conn_parts = [f"dbname={self.dbname}", f"user={self.user}", f"host={self.host}", f"port={self.port}"]
+        # Use local socket connection (peer authentication) - more reliable
+        conn_parts = [f"dbname={self.dbname}", f"user={self.user}"]
+        # Only add host/port if explicitly provided and not localhost
         if self.password:
             conn_parts.append(f"password={self.password}")
         return " ".join(conn_parts)
