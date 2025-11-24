@@ -19,6 +19,8 @@ instance/
 .vscode/
 
 backend/dataset/all_merged.parquet
+backend/dataset/all_merged.csv
+backend/dataset/collisions_clean_100k.csv
 
 # React / Node
 node_modules/
