@@ -1,39 +1,42 @@
 """
 PostgreSQL Database Connection Module
 Manages database connections and provides connection pooling
+Uses DATABASE_URL from environment variables (for Neon, HuggingFace, etc.)
 """
 import psycopg2
 import os
 from typing import Optional
 from contextlib import contextmanager
+from psycopg2.extras import RealDictCursor
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+def get_connection():
+    """Get a database connection using DATABASE_URL from environment"""
+    if not DATABASE_URL:
+        raise Exception("DATABASE_URL not found in environment variables")
+    
+    try:
+        return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+    except Exception as e:
+        raise Exception(f"Failed to connect to database: {e}")
 
 class DBConnection:
     """Manages PostgreSQL database connections"""
     
-    def __init__(self, dbname: str = "collisions_db", user: Optional[str] = None, 
-                 password: Optional[str] = None, host: str = "localhost", port: int = 5432):
-        self.dbname = dbname
-        self.user = user or os.environ.get('USER', 'postgres')
-        self.password = password
-        self.host = host
-        self.port = port
+    def __init__(self):
+        """Initialize with DATABASE_URL from environment"""
+        self.database_url = DATABASE_URL
+        if not self.database_url:
+            raise Exception("DATABASE_URL not found in environment variables")
         self._connection: Optional[psycopg2.extensions.connection] = None
-    
-    def get_connection_string(self) -> str:
-        """Build connection string"""
-        # Use local socket connection (peer authentication) - more reliable
-        conn_parts = [f"dbname={self.dbname}", f"user={self.user}"]
-        # Only add host/port if explicitly provided and not localhost
-        if self.password:
-            conn_parts.append(f"password={self.password}")
-        return " ".join(conn_parts)
     
     @contextmanager
     def get_connection(self):
         """Get a database connection (context manager)"""
         conn = None
         try:
-            conn = psycopg2.connect(self.get_connection_string())
+            conn = psycopg2.connect(self.database_url, cursor_factory=RealDictCursor)
             yield conn
         except Exception as e:
             if conn:
@@ -45,7 +48,7 @@ class DBConnection:
     
     def get_cursor(self):
         """Get a cursor from a new connection"""
-        conn = psycopg2.connect(self.get_connection_string())
+        conn = psycopg2.connect(self.database_url, cursor_factory=RealDictCursor)
         return conn, conn.cursor()
     
     def test_connection(self) -> bool:

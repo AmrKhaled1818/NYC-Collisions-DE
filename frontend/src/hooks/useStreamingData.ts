@@ -38,8 +38,8 @@ export function useStreamingData({ endpoint, filters, enabled = true }: UseStrea
     accumulatedDataRef.current = [];
 
     // Use EventSource for SSE (Note: EventSource doesn't support POST, so we'll use fetch with ReadableStream)
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5002';
-    const streamUrl = `${apiUrl}/api/research/stream/${endpoint}`;
+    const baseUrl = import.meta.env.VITE_BACKEND_URL || '';
+    const streamUrl = `${baseUrl}/api/research/stream/${endpoint}`;
 
     // Use fetch with streaming
     fetch(streamUrl, {

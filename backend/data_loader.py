@@ -1,84 +1,113 @@
-"""
-Data Loading & Management Module
-Connects to PostgreSQL database instead of loading Parquet files
-"""
-
-import pandas as pd
 import os
-from typing import Optional
+import pandas as pd
+import psycopg2
+
 from db_connection import DBConnection
 
+
 class DataLoader:
-    """Handles database connection and provides interface for data access"""
-    
+    """
+    Loads data either from Neon PostgreSQL (preferred) or from the local parquet file as a fallback.
+    Also exposes:
+      - self.df        → a pandas DataFrame sample (for DF mode)
+      - self.mode      → "postgres" or "parquet"
+      - self.columns   → list of column names
+      - get_db_connection() → returns DBConnection wrapper (for SQL queries)
+    """
+
     def __init__(self):
-        self.db: Optional[DBConnection] = None
-        self.df: Optional[pd.DataFrame] = None  # Kept for compatibility, but will be None
-        self.original_df: Optional[pd.DataFrame] = None
-        self._column_names: Optional[list] = None
-    
-    def load_data(self, dataset_path: str = None) -> bool:
+        self.df: pd.DataFrame | None = None
+        self.mode: str | None = None
+        self.columns: list[str] | None = None
+        self._db_wrapper: DBConnection | None = None
+
+    # -------------------------------------------------
+    # Public API
+    # -------------------------------------------------
+    def load_data(self) -> bool:
         """
-        Connect to PostgreSQL database
-        Args:
-            dataset_path: Ignored for PostgreSQL (kept for compatibility)
-        Returns:
-            True if successful, False otherwise
+        Try to load from Neon (DATABASE_URL). If that fails, fall back to parquet.
+        Returns True if data is loaded successfully into self.df.
         """
-        try:
-            # Initialize database connection
-            self.db = DBConnection()
+        database_url = os.getenv("DATABASE_URL")
 
-            # Test connection
-            if not self.db.test_connection():
-                raise ConnectionError("Failed to connect to PostgreSQL database")
+        # 1) Try Neon PostgreSQL
+        if database_url:
+            print("DATABASE_URL detected → Using Neon PostgreSQL")
 
-            # Get column names from database
-            self._load_column_names()
+            try:
+                # Initialize DB wrapper (used by QueryEngine and others)
+                self._db_wrapper = DBConnection()
 
-            print("Successfully connected to PostgreSQL database")
-            return True
-        except Exception as e:
-            print(f"Error connecting to database: {str(e)}")
-            self.db = None
-            return False
-    
-    def _load_column_names(self):
-        """Load column names from database schema"""
-        if self.db is None:
-            return
-        try:
-            with self.db.get_connection() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("""
-                        SELECT column_name 
-                        FROM information_schema.columns 
-                        WHERE table_name = 'collisions' 
-                        ORDER BY ordinal_position
-                    """)
-                    self._column_names = [row[0] for row in cur.fetchall()]
-        except Exception as e:
-            print(f"Error loading column names: {e}")
-            self._column_names = None
-    
-    def get_data(self) -> Optional[pd.DataFrame]:
+                # Get a one-off connection for reading all data from Neon
+                with self._db_wrapper.get_connection() as conn:
+                    print("Loading all rows from Neon database...")
+
+                    # First, check how many rows we have using cursor
+                    try:
+                        cur = conn.cursor()
+                        cur.execute("SELECT COUNT(*) FROM collisions")
+                        total_rows = cur.fetchone()[0]
+                        cur.close()
+                        print(f"Total rows in database: {total_rows:,}")
+                    except Exception as count_error:
+                        print(f"Warning: Could not get row count: {count_error}")
+                        total_rows = "unknown"
+
+                    # Load all rows (no LIMIT)
+                    # Warning about SQLAlchemy can be ignored; psycopg2 connection works fine.
+                    print("Fetching data... (this may take a moment)")
+                    df = pd.read_sql("SELECT * FROM collisions", conn)
+
+                    # Verify we got all the data
+                    print(f"✓ Successfully loaded {len(df):,} rows into memory")
+
+                self.df = df
+                self.columns = list(df.columns)
+                self.mode = "postgres"
+
+                # Show memory usage
+                memory_mb = df.memory_usage(deep=True).sum() / (1024 * 1024)
+                print(f"✓ DataFrame memory usage: {memory_mb:.2f} MB")
+
+            except Exception as e:
+                print(f"✗ Failed to load from Neon: {e}")
+                import traceback
+                traceback.print_exc()
+                print("→ Falling back to Parquet mode")
+
+        # 2) Fallback to parquet
+        if self.df is None:
+            # Use __file__ to get the directory of this script, then construct path to dataset
+            # This works both locally and in Docker
+            script_dir = os.path.dirname(os.path.abspath(__file__))
+            parquet_path = os.path.join(script_dir, "dataset", "all_merged.parquet")
+            print(f"Loading data from {parquet_path} ...")
+
+            try:
+                df = pd.read_parquet(parquet_path)
+                self.df = df
+                self.columns = list(df.columns)
+                self.mode = "parquet"
+
+                print("✓ DATAFRAME MODE: Parquet dataset loaded successfully.")
+                print(f"✓ Total rows: {len(self.df):,}")
+                return True
+            except Exception as e:
+                print(f"ERROR: Could not load Parquet file → {e}")
+                return False
+
+        return True
+
+    def get_db_connection(self):
         """
-        Get data - returns None for PostgreSQL mode
-        Use query_engine methods instead for querying
+        Return DBConnection wrapper if we are in postgres mode, else None.
+        QueryEngine knows how to work with this wrapper.
         """
-        return self.df
-    
-    def get_column_names(self) -> list:
-        """Get column names from database"""
-        if self._column_names is None:
-            self._load_column_names()
-        return self._column_names or []
-    
-    def reset_data(self):
-        """Reset - no-op for PostgreSQL mode"""
-        pass
+        if self.mode == "postgres" and self._db_wrapper is not None:
+            return self._db_wrapper
+        return None
 
-    def get_db_connection(self) -> Optional[DBConnection]:
-        """Get database connection object"""
-        return self.db
-
+    def get_column_names(self):
+        """Return column names for QueryEngine / ColumnMapper."""
+        return self.columns if self.columns is not None else []

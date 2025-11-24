@@ -43,8 +43,8 @@ export default function FilterBreadcrumb({ filters, onRemoveFilter, onAddFilter,
 
   // Fetch filter options on mount
   useEffect(() => {
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5002';
-    fetch(`${apiUrl}/api/filters/options`)
+    const baseUrl = import.meta.env.VITE_BACKEND_URL || '';
+    fetch(`${baseUrl}/api/filters/options`)
       .then(res => {
         if (!res.ok) {
           throw new Error(`HTTP error! status: ${res.status}`);

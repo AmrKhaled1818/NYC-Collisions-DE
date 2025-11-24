@@ -18,8 +18,6 @@ instance/
 # VSCode
 .vscode/
 
-backend/dataset/dataset.csv
-backend/dataset/merged_data_cleaned.csv
 backend/dataset/all_merged.parquet
 
 # React / Node
@@ -39,3 +37,6 @@ yarn.lock
 # Optional OS files
 .DS_Store
 Thumbs.db
+
+# Local Netlify folder
+.netlify

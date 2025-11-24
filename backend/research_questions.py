@@ -118,54 +118,47 @@ class ResearchQuestions:
     
     def severity_over_years(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """
-        Hamza: How has the severity of motor vehicle collisions changed over the years in NYC?
-        Uses SQL aggregation for memory efficiency
+        How has the severity of motor vehicle collisions changed over the years in NYC?
+        Fixed version using crash_datetime instead of missing crash_date.
         """
         filters = filters or {}
-        
-        # Use SQL aggregation with year extraction
-        aggregations = {
-            'collision_id': 'COUNT',
-            'number_persons_injured': 'SUM',
-            'number_persons_killed': 'SUM',
-            'number_ped_injured': 'SUM',
-            'number_ped_killed': 'SUM'
-        }
-        
-        # Aggregate by year extracted from crash_date
+
         db = self.query_engine.data_loader.get_db_connection()
         if db is None:
             return {'success': False, 'message': 'Database not connected'}
-        
+
         where_clause, params = self.query_engine._build_where_clause(filters)
-        
+
         query = f"""
             SELECT
-                EXTRACT(YEAR FROM crash_date::DATE) as year,
-                COUNT(collision_id) as total_collisions,
-                SUM(number_persons_injured) as total_injured,
-                SUM(number_persons_killed) as total_killed,
-                SUM(number_ped_injured) as ped_injured,
-                SUM(number_ped_killed) as ped_killed
+                EXTRACT(YEAR FROM crash_datetime) AS year,
+                COUNT(collision_id) AS total_collisions,
+                SUM(number_persons_injured) AS total_injured,
+                SUM(number_persons_killed) AS total_killed,
+                SUM(number_ped_injured) AS ped_injured,
+                SUM(number_ped_killed) AS ped_killed
             FROM collisions
-            WHERE {where_clause} AND crash_date IS NOT NULL AND crash_date != ''
-            GROUP BY EXTRACT(YEAR FROM crash_date::DATE)
+            WHERE {where_clause}
+              AND crash_datetime IS NOT NULL
+            GROUP BY EXTRACT(YEAR FROM crash_datetime)
             ORDER BY year
         """
-        
+
         df = self.query_engine._execute_query(query, params)
-        
+
         if df.empty:
             return {'success': False, 'message': 'No data available'}
-        
-        # Convert year to int and fill missing values
+
         df['year'] = df['year'].astype(int)
         df = df.fillna(0)
-        
+
         return {
             'success': True,
             'data': df.to_dict('records')
         }
+
+
+
     
     def traffic_control_devices_analysis(self, filters: Dict[str, Any] = None) -> Dict[str, Any]:
         """

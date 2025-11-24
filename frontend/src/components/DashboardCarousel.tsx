@@ -18,7 +18,9 @@ interface DashboardCarouselProps {
   refreshKey?: number;
 }
 
-const API_BASE = '/api/research';
+const API_BASE = import.meta.env.VITE_BACKEND_URL 
+  ? `${import.meta.env.VITE_BACKEND_URL}/api/research`
+  : '/api/research';
 
 export default function DashboardCarousel({ category, filters, refreshKey = 0 }: DashboardCarouselProps) {
   const [data, setData] = useState<Record<string, any>>({});

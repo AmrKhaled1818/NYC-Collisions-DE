@@ -8,9 +8,11 @@ from psycopg2.extras import execute_values
 from tqdm import tqdm
 import os
 from datetime import datetime
+import time
 
 PARQUET_PATH = "dataset/all_merged.parquet"
-BATCH_SIZE = 100000
+BATCH_SIZE = 10000  # Smaller batches to avoid connection timeouts
+INSERT_PAGE_SIZE = 5000  # Smaller page size for execute_values
 
 # Column mapping from parquet to PostgreSQL
 COLUMN_MAPPING = {
@@ -116,11 +118,28 @@ def main():
         print(f"Error: Parquet file not found at {PARQUET_PATH}")
         return
     
-    # Connect to PostgreSQL
+    # Connect to PostgreSQL using DATABASE_URL
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        print("Error: DATABASE_URL environment variable not set")
+        print("Please set DATABASE_URL to your Neon database connection string")
+        return
+    
+    def get_connection():
+        """Get a new database connection with keepalive settings"""
+        conn = psycopg2.connect(
+            database_url,
+            keepalives=1,
+            keepalives_idle=30,
+            keepalives_interval=10,
+            keepalives_count=5
+        )
+        return conn
+    
     try:
-        conn = psycopg2.connect("dbname=collisions_db user=" + os.environ.get('USER', 'postgres'))
+        conn = get_connection()
         cur = conn.cursor()
-        print("Connected to PostgreSQL database")
+        print(f"Connected to PostgreSQL database at {database_url.split('@')[1] if '@' in database_url else 'Neon'}")
     except Exception as e:
         print(f"Error connecting to database: {e}")
         return
@@ -155,17 +174,62 @@ def main():
             rows = map_dataframe_to_pg_format(df_batch)
             
             if rows:
-                try:
-                    execute_values(cur, insert_sql, rows, page_size=BATCH_SIZE)
-                    conn.commit()
-                    rows_imported += len(rows)
-                    pbar.update(len(rows))
-                except Exception as e:
-                    print(f"\nError inserting batch: {e}")
-                    if rows:
-                        print(f"Sample row (first 5 values): {rows[0][:5]}")
-                    conn.rollback()
-                    raise
+                max_retries = 3
+                retry_count = 0
+                success = False
+                
+                while retry_count < max_retries and not success:
+                    try:
+                        # Check if connection is still alive
+                        try:
+                            cur.execute("SELECT 1")
+                        except:
+                            # Reconnect if connection is lost
+                            print(f"\nReconnecting to database (attempt {retry_count + 1})...")
+                            try:
+                                cur.close()
+                                conn.close()
+                            except:
+                                pass
+                            conn = get_connection()
+                            cur = conn.cursor()
+                        
+                        # Insert in smaller chunks to avoid timeouts
+                        for i in range(0, len(rows), INSERT_PAGE_SIZE):
+                            chunk = rows[i:i + INSERT_PAGE_SIZE]
+                            execute_values(cur, insert_sql, chunk, page_size=INSERT_PAGE_SIZE)
+                            conn.commit()
+                        
+                        rows_imported += len(rows)
+                        pbar.update(len(rows))
+                        success = True
+                        
+                    except (psycopg2.OperationalError, psycopg2.InterfaceError) as e:
+                        retry_count += 1
+                        if retry_count < max_retries:
+                            print(f"\nConnection error (attempt {retry_count}/{max_retries}): {e}")
+                            print("Retrying in 5 seconds...")
+                            import time
+                            time.sleep(5)
+                            # Reconnect
+                            try:
+                                cur.close()
+                                conn.close()
+                            except:
+                                pass
+                            conn = get_connection()
+                            cur = conn.cursor()
+                        else:
+                            print(f"\nError inserting batch after {max_retries} retries: {e}")
+                            if rows:
+                                print(f"Sample row (first 5 values): {rows[0][:5]}")
+                            raise
+                    except Exception as e:
+                        print(f"\nError inserting batch: {e}")
+                        if rows:
+                            print(f"Sample row (first 5 values): {rows[0][:5]}")
+                        conn.rollback()
+                        raise
             else:
                 break
     
