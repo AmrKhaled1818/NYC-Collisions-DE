@@ -42,3 +42,7 @@ Thumbs.db
 
 # Local Netlify folder
 .netlify
+backend/dataset/all_merged.csv
+backend/dataset/all_merged.parquet
+backend/dataset/collisions_clean_100k.csv
+backend/dataset/
